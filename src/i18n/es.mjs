@@ -21,7 +21,7 @@ export default {
   err_h: "No se pudo revisar", err_net: "El servidor no respondió. Inténtalo de nuevo en un momento.", err_bad_ip: "Eso no es una dirección IP válida. Revísala e inténtalo otra vez.",
   err_private: "Es una dirección privada o reservada, así que las bases de datos públicas no tienen información sobre ella.", err_rate: "Demasiadas consultas en un minuto. Espera un momento e inténtalo de nuevo.",
   grade: "Nivel {g}",
-  g_A: "Limpia", d_A: "Ninguna fuente la marca: su reputación está limpia. La mayoría de los sitios te tratarán como a cualquier visitante.",
+  g_A: "Limpia", d_A: "Ninguna fuente la marca: reputación limpia. Casi todos los sitios te tratarán como un visitante más.",
   g_B: "Casi limpia", d_B: "Tiene algunas marcas menores. A la mayoría de los sitios no les importa; los más estrictos pueden pedir un CAPTCHA de vez en cuando.",
   g_C: "Regular", d_C: "Los sitios pueden ver que es una IP de centro de datos o de proxy, o su reputación es regular. Verás CAPTCHAs, y algunos servicios te rechazarán.",
   g_D: "Riesgosa", d_D: "Varias fuentes la marcan como sospechosa. Es probable que rechacen registros, pagos y streaming.",

@@ -31,6 +31,8 @@ function lines(text, max, n) {
   const out = []; let cur = "";
   for (const t of toks) { if (w(cur + t) > max && cur.trim()) { out.push(cur.trim()); cur = t.trimStart(); } else cur += t; }
   if (cur.trim()) out.push(cur.trim());
+  // a last line that is only a closing mark ("。") reads as a mistake: keep it with the line before it
+  while (out.length > 1 && w(out[out.length - 1]) <= 2) out[out.length - 2] += out.pop();
   return out.length > n ? [...out.slice(0, n - 1), out.slice(n - 1).join(" ").slice(0, max - 1) + "…"] : out;
 }
 
