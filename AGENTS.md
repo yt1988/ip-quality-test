@@ -90,9 +90,11 @@ measurement endpoints, injected by the shell's Worker at deploy time; this repos
 probe hosts). `SEG_URL` — the address of the lists service below — is a **secret**: set it in the dashboard with
 `npx wrangler secret put SEG_URL`, not in `wrangler.toml` (a plain `[vars]` entry is erased by a Workers Builds deploy).
 It is `SEG_URL` and not `SEG` because a deployed plain `SEG` variable would block a secret of that name.
-Unset, the exact-address list source is left out. The /24 portrait card and the batch page's range comparison are
-separate: the page reads the service's base address from the shell-injected `<meta name="ms-seg">` at runtime, so
-without it that block stays hidden.
+Unset, the exact-address list source is left out, and so is the score's /24 deduction: with the service configured,
+`/api/check` reads `/v1/seg` before scoring (once per /24, cached six hours) and takes 10 points when the range reads
+as servers while no source says hosting, returning the detail as `seg` and `p_seg` (see [docs/decisions.md](docs/decisions.md)).
+The /24 portrait card and the batch page's range comparison are separate: the page reads the service's base address
+from the shell-injected `<meta name="ms-seg">` at runtime, so without it that block stays hidden.
 
 ## The /24 portrait service
 

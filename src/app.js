@@ -371,7 +371,9 @@ import { pageAuth } from "./auth.mjs";
       // scored here, once the browser's own lookups are in too (same rules as the API: src/score.mjs)
       // no source answering at all is a failed check, not a clean address
       const cur = CUR;
-      Promise.allSettled(PEND).then(() => { if (CUR !== cur) return; if (RES.length) finish({ ...m, ...assess(RES, BLR) }); else fail("err_net"); });
+      // m.seg is the Worker's /24 conclusion (src/score.mjs takes it; absent when the lists service was slow or is not
+      // configured, and then the score is what the sources alone say)
+      Promise.allSettled(PEND).then(() => { if (CUR !== cur) return; if (RES.length) finish({ ...m, ...assess(RES, BLR, m.seg) }); else fail("err_net"); });
     } else if (m.t === "error") fail("err_net");
   }
 
@@ -556,7 +558,8 @@ import { pageAuth } from "./auth.mjs";
     }
 
     const ex = exitFor(CUR.ip); if (ex && !ex.cc && s.cc) { ex.cc = s.cc; if (exFinished) renderExits(); }
-    SNAP = { at: r.at, v: CUR.v, ip: CUR.ip, res: RES.slice(), fails: FAILS.slice(), skip: { ...SKIP }, bl: BLR.map(b => ({ id: b.id, listed: b.listed })), r };
+    const sg = s.seg;
+    SNAP = { at: r.at, v: CUR.v, ip: CUR.ip, res: RES.slice(), fails: FAILS.slice(), skip: { ...SKIP }, bl: BLR.map(b => ({ id: b.id, listed: b.listed })), seg: sg ? { kind: sg.kind, named: sg.named, of: sg.of } : null, r };
     abBtn.hidden = !appealOf();
     showLinks(); segShow(); cnShow(); cfShow();
     $("#prog").classList.add("end"); $("#rerun").disabled = false; $("#shareBtn").hidden = false;
@@ -745,7 +748,7 @@ import { pageAuth } from "./auth.mjs";
     if (!EMBED) import("/assets/share/share.js?v=11").then(({ received }) =>
       received({ lang: LANG, ts: P.t * 60000, at: $(".hero"), test: () => { location.href = D.paths[LANG]; } }), () => {});
     reset(P.i || null);
-    const { res, bl } = unpackResults(P);
+    const { res, bl, seg } = unpackResults(P);
     CUR = { ip: P.i || null, v: P.f }; RES = []; BLR = []; FAILS = (P.x || []).slice(); SKIP = { ...(P.k || {}) };
     // a shared result with its address can show that address's /24 (public facts about the /24, read now)
     segStart(P.i, P.f);
@@ -763,7 +766,7 @@ import { pageAuth } from "./auth.mjs";
       else PR[id].hidden = true;
     }
     total = got = RES.length + BLR.length; progress();
-    finish({ ...assess(res, bl), at: P.t * 60000, cached: false });
+    finish({ ...assess(res, bl, seg), at: P.t * 60000, cached: false });
     if (CF_OF[P.c]) { SNAP.cf = CF_OF[P.c]; cfShow(); }
     $("#rerun").hidden = true;
   }

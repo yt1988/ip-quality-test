@@ -411,3 +411,32 @@ a guess the range contradicts.
 The score does not move: no source asserts hosting, and decisions are scored from findings. Making a /24's names
 deduct the 20 would need that fact in `/api/check` too — `/v1/ip` answers from the lists index and does not sweep
 reverse DNS, so the page would score differently from the API. That is a scoring-policy decision, not this fix.
+
+## The /24's own picture can take 10 points the sources can't (2026-11-29)
+
+#149 left the same address at 100/A: the type was marked a guess, but nothing in the score said the range around it
+reads as servers, because no source and no Worker subrequest ever looked at the neighbours. The owner chose the soft
+route over feeding reverse names into the network type: when the /24 portrait (src/seg.mjs `kindOf`, run on the lists
+service's sweep of the neighbours' reverse names) says the range is hosting, and no source says this address is
+hosting, `assess()` takes a fixed 10 points as `p_seg`. It is not stacked on `p_hosting` (there a source already said
+it, for 20), not taken on a CDN edge (shared infrastructure, as with `p_hosting`), and a range that may be homes
+(`dynamic`), mixed, unknown, or on the data-centre list only is not evidence the score reads. Ten points is soft on
+purpose: the /24 is inference, not a source's finding, and the grade is not capped — the guess marker and the /24 card
+carry the rest of the story.
+
+The fact now reaches every caller. The Worker asks `SEG_URL`'s `/v1/seg` before scoring, beside the sources rather
+than after them, with a 2.5 s timeout; the conclusion is `{kind, named, of}`. The answer is cached per /24 for six
+hours in Cloudflare's cache, so a busy range costs the service one sweep, and the service keeps its own in-memory
+cache besides. `assess(results, dnsbl, seg)` is the same function the page runs, and the stream's `done` line and the
+`?format=json` document carry `seg` (with `applied` in the summary) and the `p_seg` detail. The batch page reads the
+API's score and so inherits the rule.
+
+Timeout or no service: the check is scored as the sources alone say, the address's own answer cache stores that
+outcome for its six hours, and the failing /24 is not cached — the next address of the range asks again, by which time
+the service has usually finished the sweep. So one address does not swing between checks; what can change is a check
+after the six-hour cache expires, which is the cache working as it does for every other answer.
+
+Old answers and old links: cached answers written before this change have no `seg` and score as they did until their
+six hours run out — the cache keeps answers, never scores, so nothing needs invalidating or re-versioning. A shared
+link made before this change has no `g` field and replays as it did; a new link carries `g: {k: "hosting", n: …}` so
+opening it replays the score it showed, whatever the /24 says later.

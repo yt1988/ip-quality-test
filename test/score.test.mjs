@@ -42,6 +42,29 @@ test("a type no source asserts is a guess, not a finding (#149)", () => {
   assert.ok(b.notes.some(x => x.k === "n_type_residential"));
 });
 
+test("a /24 that reads as servers takes a soft 10 when no source says hosting (#150 B)", () => {
+  const base = [
+    r("ipapi", { cc: "US", city: "Los Angeles", asn: 2914, proxy: false, mobile: false }),
+    r("ipquery", { cc: "US", asn: 2914, proxy: false, vpn: false, tor: false, risk: 0 }),
+    r("rdap", { regCc: "US", rir: "ARIN" }),
+    r("tor", { tor: false }),
+  ];
+  const none = assess(base, bl(0));
+  assert.equal(none.summary.seg, null);
+  const withSeg = assess(base, bl(0), { kind: "hosting", named: 254, of: 256 });
+  assert.equal(none.score - withSeg.score, 10);
+  const p = withSeg.parts.find(x => x.k === "p_seg");
+  assert.ok(p && p.pts === 10 && p.p.n === 254, JSON.stringify(withSeg.parts));
+  assert.deepEqual(withSeg.summary.seg, { kind: "hosting", named: 254, of: 256, applied: true });
+  // not stacked on a source that says hosting, nor on an edge, and a home or mixed range is no evidence
+  const dc = assess([...base, r("proxycheck", { cc: "US", type: "hosting", risk: 0 })], bl(0), { kind: "hosting", named: 254, of: 256 });
+  assert.equal(dc.parts.some(x => x.k === "p_seg"), false);
+  assert.equal(dc.summary.seg.applied, false);
+  const edge = assess([...base, r("lists", { edge: true, cloud: "cloudflare" })], bl(0), { kind: "hosting", named: 254, of: 256 });
+  assert.equal(edge.parts.some(x => x.k === "p_seg"), false);
+  assert.equal(assess(base, bl(0), { kind: "dynamic", named: 254, of: 256 }).parts.some(x => x.k === "p_seg"), false);
+});
+
 test("a clean data-center address tops out at B", () => {
   const a = assess([
     r("ipapi", { cc: "US", type: "hosting", proxy: false, host: "x.example" }),

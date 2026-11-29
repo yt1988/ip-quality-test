@@ -9,6 +9,7 @@
 // legacy form. The payload is the same in both:
 //   { t: minutes since 1970, f: 4 | 6, i?: address, s: { source id: answer }, x: [sources that failed],
 //     k: { source id: why it doesn't apply }, b: { blocklist id: 1 listed | 0 clean | 2 no answer },
+//     g?: the /24's conclusion when it was servers: { k: "hosting", n: names that said so },
 //     c?: Cloudflare's human check when it was run: "p" passed without a click | "c" after a click | "f" refused }
 // Without the address (the default) the answers keep only what the score and the findings need: the country, network
 // type, flags, risk scores, which public lists named it, the routing verdicts and whether the reverse DNS matches its
@@ -31,7 +32,7 @@ export const CF_OF = { p: "pass", c: "click", f: "fail" };
 
 // at: when the sources answered (ISO string or ms); res: [{ id, data }]; bl: [{ id, listed }]; fails: [ids];
 // skip: { id: reason }
-export function pack({ at, v, ip, res, fails = [], skip = {}, bl = [], cf, details = false }) {
+export function pack({ at, v, ip, res, fails = [], skip = {}, bl = [], cf, seg, details = false }) {
   const s = {};
   for (const r of res) {
     const d = {};
@@ -45,6 +46,9 @@ export function pack({ at, v, ip, res, fails = [], skip = {}, bl = [], cf, detai
   if (fails.length) P.x = fails;
   if (Object.keys(skip).length) P.k = skip;
   if (bl.length) P.b = Object.fromEntries(bl.map(b => [b.id, b.listed === true ? 1 : b.listed === false ? 0 : 2]));
+  // the /24's conclusion is score evidence (src/score.mjs), so the link carries it: opening it replays the score it
+  // showed. A link made before this field existed has none and scores as it did.
+  if (seg && seg.kind === "hosting") P.g = { k: seg.kind, n: seg.named || 0 };
   if (CF_CODE[cf]) P.c = CF_CODE[cf];
   return P;
 }
@@ -56,7 +60,8 @@ export function unpackResults(P) {
     const def = DNSBL.find(d => d.id === id);
     return def ? { id, name: def.name, site: P.i ? def.site(P.i) : "", listed: BL[n] } : null;
   }).filter(Boolean);
-  return { res, bl };
+  const seg = P.g && P.g.k === "hosting" ? { kind: "hosting", named: +P.g.n || 0, of: 256 } : null;
+  return { res, bl, seg };
 }
 
 export const encode = async P => FORMAT + "." + await packText(JSON.stringify(P));

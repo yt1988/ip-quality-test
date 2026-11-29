@@ -24,8 +24,9 @@ const RISK_KEYS = ["risk", "proxy", "vpn", "tor", "relay", "abuser"];
 const count = (list, f) => { const m = new Map(); for (const x of list) { const k = f(x); if (k != null) m.set(k, (m.get(k) || 0) + 1); } return m; };
 const top = m => [...m.entries()].sort((a, b) => b[1] - a[1])[0];
 
-// results: [{ id, data }] for the sources that answered; dnsbl: [{ id, name, listed: true|false|null }]
-export function assess(results, dnsbl = []) {
+// results: [{ id, data }] for the sources that answered; dnsbl: [{ id, name, listed: true|false|null }];
+// seg: the /24's own conclusion ({ kind, named, of }, src/seg.mjs kindOf) when the lists service answered, else null
+export function assess(results, dnsbl = [], seg = null) {
   const by = Object.fromEntries(results.map(r => [r.id, r.data]));
   const geo = results.filter(r => r.data.cc);
   // Our own daily lists read for this address, RIPE's routing data, and the PTR reading
@@ -118,6 +119,11 @@ export function assess(results, dnsbl = []) {
   // A CDN edge is shared infrastructure, not a host someone rented, so it does not take this deduction.
   if (!edge) take("p_hosting", (type === "hosting" ? 20 : 20 * hostShare) * HALF(typeVotes), { n: tv.get("hosting") || 0, of: typeVotes });
   if (type !== "hosting") take("p_business", 5 * share("business") * HALF(typed.length), {});
+  // The /24 around the address can be the better evidence when no database said "hosting": its reverse names read as
+  // servers while every source only declined to call it one (#150 B). A fixed soft 10, not the 20 a source's own finding
+  // takes, and never on top of one; an edge is shared infrastructure, as above.
+  const segDc = !!seg && seg.kind === "hosting" && !tv.get("hosting") && !edge;
+  if (segDc) take("p_seg", 10, { n: seg.named || 0, of: seg.of || 256 });
   take("p_proxy", 20 * rateMulti(flags.proxy), { n: flags.proxy.yes, of: flags.proxy.of });
   take("p_vpn", 15 * rateMulti(flags.vpn), { n: flags.vpn.yes, of: flags.vpn.of });
   take("p_tor", torListed ? 75 : 75 * rateMulti(flags.tor), { n: flags.tor.yes, of: flags.tor.of });
@@ -238,6 +244,7 @@ export function assess(results, dnsbl = []) {
       lists: { bad: listBad, drop: listDrop, asndrop: listAsn, relay: listRelay, torrelay: listTorRelay, proxy: L.proxy === true, vpn: L.vpn === true,
         dc: L.dc === true, at: L.at || null },
       cloud, region, edge, bogon, near, route, otx, abuse: routing.abuse || null,
+      seg: seg ? { kind: seg.kind, named: seg.named || 0, of: seg.of || 256, applied: segDc } : null,
       routing: { announced: typeof routing.announced === "boolean" ? routing.announced : null, rpki: routing.rpki || null, prefix: routing.prefix || null,
         firstSeen: route.firstSeen, seen: route.seen, of: route.of, moas: route.moas, asns: route.asns },
       ptr: { host: ptr.host || null, fcrdns: typeof ptr.fcrdns === "boolean" ? ptr.fcrdns : null, type: ptr.ptrType || null },

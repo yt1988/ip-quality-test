@@ -52,6 +52,22 @@ test("the lists, routing and PTR verdicts ride along, never the prefix or the re
   assert.equal(P.s.ptr.host, 1);
 });
 
+test("a link carries the /24's conclusion when it was servers, so it replays the score it showed", async () => {
+  const seg = { kind: "hosting", named: 254, of: 256 };
+  const res2 = [{ id: "ipapi", data: { cc: "US", proxy: false } }];
+  const P = await decode(await encode(pack({ ...snap, res: res2, bl: [], seg })));
+  assert.deepEqual(P.g, { k: "hosting", n: 254 });
+  const u = unpackResults(P);
+  assert.deepEqual(u.seg, seg);
+  assert.equal(assess(u.res, u.bl, u.seg).score, assess(res2, [], seg).score);
+  assert.ok(assess(res2, [], seg).score < assess(res2, []).score);
+  // a range of homes is not score evidence, so the link does not carry it
+  const N = await decode(await encode(pack({ ...snap, seg: { kind: "dynamic", named: 250, of: 256 } })));
+  assert.equal(N.g, undefined); assert.equal(unpackResults(N).seg, null);
+  // a link made before this field existed has none and scores as it did
+  assert.equal(unpackResults(await decode(await encode(pack(snap)))).seg, null);
+});
+
 test("links this code can't read come back null", async () => {
   for (const c of ["", "1.", "2.abcdefghij", "1.!!!!!!!!!!", "1.abcdefghijkl"]) assert.equal(await decode(c), null);
 });

@@ -92,7 +92,7 @@ export default {
   x_last_report: "Last report:", x_risk_level: "Level:", x_reg: "Registered in {c}", x_as_cc: "Network registered in {c}", x_ports: "Open ports:",
   x_no_ports: "No open ports found", x_tor_yes: "On the Tor exit list", x_tor_no: "Not on the Tor exit list",
   h_parts: "How the score was reached (out of 100)",
-  p_hosting: "Data center ({n} of {of} sources)", p_business: "Business network", p_proxy: "Proxy ({n} of {of})", p_vpn: "VPN ({n} of {of})",
+  p_hosting: "Data center ({n} of {of} sources)", p_business: "Business network", p_seg: "Server range around it: no source says data center, but its names read as servers", p_proxy: "Proxy ({n} of {of})", p_vpn: "VPN ({n} of {of})",
   p_tor: "Tor", p_abuser: "Abuse reports ({n} of {of})", p_risk: "Fraud score (average {v})", p_dnsbl: "Blocklists ({n})",
 
   h_bl: "Mail blocklists", bl_v6: "These lists only cover IPv4 addresses.", bl_ok: "Not on any of the {of}.", bl_hit: "On {n} of {of}.",
@@ -110,6 +110,7 @@ export default {
   more_l: "Check it elsewhere:",
   pp_hosting: "data center",
   pp_business: "business network",
+  pp_seg: "server /24",
   pp_proxy: "proxy",
   pp_vpn: "VPN",
   pp_tor: "Tor",

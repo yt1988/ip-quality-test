@@ -92,7 +92,7 @@ export default {
   x_last_report: "最新の報告：", x_risk_level: "レベル：", x_reg: "{c}で登録", x_as_cc: "ネットワークは{c}で登録", x_ports: "開いているポート：",
   x_no_ports: "開いているポートは見つかりませんでした", x_tor_yes: "Tor の出口リストに掲載", x_tor_no: "Tor の出口リストに掲載なし",
   h_parts: "スコアの内訳（100 点満点）",
-  p_hosting: "データセンター（{of} 件中 {n} 件）", p_business: "法人回線", p_proxy: "プロキシ（{of} 件中 {n} 件）", p_vpn: "VPN（{of} 件中 {n} 件）",
+  p_hosting: "データセンター（{of} 件中 {n} 件）", p_business: "法人回線", p_seg: "同じ /24 はサーバー帯：どのソースもデータセンターとは言わないが、逆引き名はサーバーを示す", p_proxy: "プロキシ（{of} 件中 {n} 件）", p_vpn: "VPN（{of} 件中 {n} 件）",
   p_tor: "Tor", p_abuser: "迷惑行為の報告（{of} 件中 {n} 件）", p_risk: "不正利用スコア（平均 {v}）", p_dnsbl: "ブラックリスト（{n} 件）",
 
   h_bl: "メール用ブラックリスト", bl_v6: "これらのリストは IPv4 アドレスだけが対象です。", bl_ok: "{of} 件のどれにも載っていません。", bl_hit: "{of} 件中 {n} 件に掲載。",
@@ -110,6 +110,7 @@ export default {
   more_l: "ほかのサイトで確認：",
   pp_hosting: "データセンター",
   pp_business: "法人回線",
+  pp_seg: "サーバー /24",
   pp_proxy: "プロキシ",
   pp_vpn: "VPN",
   pp_tor: "Tor",

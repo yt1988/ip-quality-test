@@ -92,7 +92,7 @@ export default {
   x_last_report: "最近举报：", x_risk_level: "等级：", x_reg: "在{c}注册", x_as_cc: "所属网络在{c}注册", x_ports: "开放端口：",
   x_no_ports: "没有发现开放端口", x_tor_yes: "在 Tor 出口列表里", x_tor_no: "不在 Tor 出口列表里",
   h_parts: "评分明细（满分 100）",
-  p_hosting: "机房（{of} 个来源中 {n} 个这么说）", p_business: "企业网络", p_proxy: "代理（{of} 个中 {n} 个）", p_vpn: "VPN（{of} 个中 {n} 个）",
+  p_hosting: "机房（{of} 个来源中 {n} 个这么说）", p_business: "企业网络", p_seg: "所在的 /24 是服务器段：没有来源说是机房，但反向名称读起来是服务器", p_proxy: "代理（{of} 个中 {n} 个）", p_vpn: "VPN（{of} 个中 {n} 个）",
   p_tor: "Tor", p_abuser: "滥用报告（{of} 个中 {n} 个）", p_risk: "欺诈分数（平均 {v}）", p_dnsbl: "黑名单（{n} 个）",
 
   h_bl: "邮件黑名单", bl_v6: "这些黑名单只收录 IPv4 地址。", bl_ok: "{of} 个都没有收录。", bl_hit: "{of} 个里有 {n} 个收录了它。",
@@ -110,6 +110,7 @@ export default {
   more_l: "去其他网站核对：",
   pp_hosting: "机房",
   pp_business: "企业网络",
+  pp_seg: "服务器 /24",
   pp_proxy: "代理",
   pp_vpn: "VPN",
   pp_tor: "Tor",

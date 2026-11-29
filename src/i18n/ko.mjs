@@ -92,7 +92,7 @@ export default {
   x_last_report: "마지막 신고:", x_risk_level: "수준:", x_reg: "{c}에 등록", x_as_cc: "네트워크는 {c}에 등록", x_ports: "열린 포트:",
   x_no_ports: "열린 포트 없음", x_tor_yes: "Tor 출구 목록에 있음", x_tor_no: "Tor 출구 목록에 없음",
   h_parts: "점수 내역(100점 만점)",
-  p_hosting: "데이터센터({of}곳 중 {n}곳)", p_business: "기업 네트워크", p_proxy: "프록시({of}곳 중 {n}곳)", p_vpn: "VPN({of}곳 중 {n}곳)",
+  p_hosting: "데이터센터({of}곳 중 {n}곳)", p_business: "기업 네트워크", p_seg: "같은 /24가 서버 대역입니다. 어느 출처도 데이터센터라고 하지 않지만 역방향 이름은 서버를 가리킵니다", p_proxy: "프록시({of}곳 중 {n}곳)", p_vpn: "VPN({of}곳 중 {n}곳)",
   p_tor: "Tor", p_abuser: "악용 신고({of}곳 중 {n}곳)", p_risk: "사기 위험 점수(평균 {v})", p_dnsbl: "블랙리스트({n}곳)",
 
   h_bl: "메일 블랙리스트", bl_v6: "이 목록들은 IPv4 주소만 다뤄요.", bl_ok: "{of}곳 모두 없음.", bl_hit: "{of}곳 중 {n}곳에 있음.",
@@ -110,6 +110,7 @@ export default {
   more_l: "다른 사이트에서 확인:",
   pp_hosting: "데이터센터",
   pp_business: "기업 네트워크",
+  pp_seg: "서버 /24",
   pp_proxy: "프록시",
   pp_vpn: "VPN",
   pp_tor: "Tor",

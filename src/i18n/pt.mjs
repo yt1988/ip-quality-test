@@ -92,7 +92,7 @@ export default {
   x_last_report: "Última denúncia:", x_risk_level: "Nível:", x_reg: "Registrado em {c}", x_as_cc: "Rede registrada em {c}", x_ports: "Portas abertas:",
   x_no_ports: "Nenhuma porta aberta encontrada", x_tor_yes: "Na lista de saídas do Tor", x_tor_no: "Fora da lista de saídas do Tor",
   h_parts: "Como a nota foi calculada (de 100)",
-  p_hosting: "Data center ({n} de {of} fontes)", p_business: "Rede de empresa", p_proxy: "Proxy ({n} de {of})", p_vpn: "VPN ({n} de {of})",
+  p_hosting: "Data center ({n} de {of} fontes)", p_business: "Rede de empresa", p_seg: "O /24 ao redor é de servidores: nenhuma fonte diz data center, mas os nomes reversos dizem", p_proxy: "Proxy ({n} de {of})", p_vpn: "VPN ({n} de {of})",
   p_tor: "Tor", p_abuser: "Denúncias de abuso ({n} de {of})", p_risk: "Pontuação de fraude (média {v})", p_dnsbl: "Listas negras ({n})",
 
   h_bl: "Listas negras de e-mail", bl_v6: "Estas listas só cobrem endereços IPv4.", bl_ok: "Fora de todas as {of}.", bl_hit: "Em {n} de {of}.",
@@ -110,6 +110,7 @@ export default {
   more_l: "Confira em outros sites:",
   pp_hosting: "data center",
   pp_business: "rede de empresa",
+  pp_seg: "/24 servidor",
   pp_proxy: "proxy",
   pp_vpn: "VPN",
   pp_tor: "Tor",

@@ -12,6 +12,7 @@
 import { family, canon, isPublic, reverse } from "./ip.mjs";
 import { SOURCES, DNSBL, ELSEWHERE } from "./sources.mjs";
 import { assess } from "./score.mjs";
+import { kindOf } from "./seg.mjs";
 import { decode, unpackResults, SHARE_PATH } from "./share.mjs";
 import * as I18N from "./langs.mjs";
 
@@ -57,6 +58,32 @@ async function dnsbl(ip, each = () => {}) {
   })().then(r => { each(r); return r; })));
 }
 
+// The /24 portrait for the score (src/score.mjs): what the lists service's sweep of the neighbours' reverse names says,
+// a fact no source gives the Worker. Asked once per /24 and cached six hours, in parallel with the sources. A slow or
+// absent service leaves the score what the sources alone say; an answer is cached with the address's own, so the same
+// address does not swing between checks.
+const SEG_TIMEOUT = 2500;
+async function segNear(env, ip, v, ctx) {
+  if (!env.SEG_URL || v !== 4) return null;
+  const base = ip.split(".").slice(0, 3).join(".") + ".0";
+  const key = new Request(`https://ipqs.cache/${CACHE_VER}/seg/${base}`);
+  const hit = await caches.default.match(key).catch(() => null);
+  if (hit) return hit.json().catch(() => null);
+  let near = null;
+  try {
+    const r = await fetch(env.SEG_URL.replace(/\/+$/, "") + "/v1/seg?ip=" + ip, { signal: AbortSignal.timeout(SEG_TIMEOUT) });
+    if (r.ok) {
+      const j = await r.json(), k = kindOf(j.rdns || {}, (j.lists || {}).dc || 0);
+      near = { kind: k.kind, named: (j.rdns || {}).named || 0, of: 256 };
+    }
+  } catch (e) {}
+  // only an answer is kept at the /24: after a timeout the next address of the range asks again
+  if (near) ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(near), {
+    headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${CACHE_TTL}` },
+  })).catch(() => {}));
+  return near;
+}
+
 // keyed: does this deployment have the secrets a source needs?
 const enabled = (s, env) => !s.key || s.key.every(k => env[k]);
 
@@ -85,7 +112,7 @@ function skipOf(s, ip, self, env) {
 //   {"t":"start", ip, v, self, skip: {id: why}, bl: [ids], n}  what will answer (n sources), before any answer
 //   {"t":"src", id, ok, ms, d | err}                          one source
 //   {"t":"bl", id, listed, codes?}                            one blocklist
-//   {"t":"done", score, grade, parts, notes, uses, summary, at, cached, elsewhere}
+//   {"t":"done", score, grade, parts, notes, uses, summary, seg, at, cached, elsewhere}
 //
 // One round of answers, shared by the stream and by ?format=json: the cache, the sources, the blocklists and the score.
 // send() is the stream's writer, or a no-op for JSON.
@@ -108,16 +135,20 @@ async function collect({ request, env, ctx, ip, self, v, hit, skip, send }) {
   } else {
     const ctx2 = { env, torList };
     const list = SOURCES.filter(s => !s.own && !skip[s.id]);
-    const [sources, bl] = await Promise.all([
+    // the /24 portrait is asked beside the sources, never after them
+    const [sources, bl, seg] = await Promise.all([
       Promise.all(list.map(s => runSource(s, ip, ctx2).then(r => { send({ t: "src", ...r }); return r; }))),
       dnsbl(ip, b => send({ t: "bl", ...b })),
+      segNear(env, ip, v, ctx),
     ]);
-    raw = { at: new Date().toISOString(), sources, dnsbl: bl };
+    raw = { at: new Date().toISOString(), sources, dnsbl: bl, seg };
     ctx.waitUntil(cache.put(key, new Response(JSON.stringify(raw), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${CACHE_TTL}` } })));
   }
   const sources = own ? [await own, ...raw.sources] : raw.sources;
-  const result = assess(sources.filter(s => s.ok).map(s => ({ id: s.id, data: s.d })), raw.dnsbl);
-  return { sources, dnsbl: raw.dnsbl, at: raw.at, cached, result };
+  // an answer cached before /24 portraits were read has none: it scores as it did until its six hours are up
+  const seg = raw.seg || null;
+  const result = assess(sources.filter(s => s.ok).map(s => ({ id: s.id, data: s.d })), raw.dnsbl, seg);
+  return { sources, dnsbl: raw.dnsbl, at: raw.at, cached, result, seg };
 }
 
 async function check(request, env, ctx) {
@@ -144,8 +175,8 @@ async function check(request, env, ctx) {
   // ?format=json: the same answers and score as one JSON document, for scripts (no stream, so it waits for the slowest
   // source). CORS is open: there is nothing to authenticate and the answer is public.
   if (url.searchParams.get("format") === "json") {
-    const { sources, dnsbl: bl, at, cached, result } = await collect({ request, env, ctx, ip, self, v, hit, skip, send: async () => {} });
-    return json({ ip, version: v, self, at, cached, rate_limit: rateLimit(env), elsewhere: ELSEWHERE.map(([name, f]) => [name, f(ip)]), sources, dnsbl: bl, ...result },
+    const { sources, dnsbl: bl, at, cached, result, seg } = await collect({ request, env, ctx, ip, self, v, hit, skip, send: async () => {} });
+    return json({ ip, version: v, self, at, cached, seg, rate_limit: rateLimit(env), elsewhere: ELSEWHERE.map(([name, f]) => [name, f(ip)]), sources, dnsbl: bl, ...result },
       200, { "Access-Control-Allow-Origin": "*", ...rateHeaders(env) });
   }
 
@@ -156,8 +187,8 @@ async function check(request, env, ctx) {
   ctx.waitUntil((async () => {
     try {
       await send({ t: "start", ip, v, self, skip, bl: blIds, n: SOURCES.filter(s => !skip[s.id]).length });
-      const { at, cached, result } = await collect({ request, env, ctx, ip, self, v, hit, skip, send });
-      await send({ t: "done", ...result, at, cached, elsewhere: ELSEWHERE.map(([name, f]) => [name, f(ip)]) });
+      const { at, cached, result, seg } = await collect({ request, env, ctx, ip, self, v, hit, skip, send });
+      await send({ t: "done", ...result, seg, at, cached, elsewhere: ELSEWHERE.map(([name, f]) => [name, f(ip)]) });
     } catch (e) {
       await send({ t: "error", error: "internal" });
     } finally {
@@ -207,7 +238,7 @@ async function shared(request, env, m) {
   const res = new Response(page.body, page);
   res.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
   res.headers.delete("ETag");
-  const { res: results, bl } = unpackResults(P), r = assess(results, bl);
+  const { res: results, bl, seg } = unpackResults(P), r = assess(results, bl, seg);
   const fill = (s, v) => { for (const k in v) s = s.split("{" + k + "}").join(v[k]); return s; };
   // a shared result is someone else's result (or a link opened later): never "my IP quality"
   const title = fill(d.og_r_title_other, { g: r.grade, s: r.score, v: d["g_" + r.grade] }), desc = d["d_" + r.grade];
@@ -304,6 +335,8 @@ const OPENAPI = {
         notes: { type: "array", items: noteSchema },
         uses: { type: "object", additionalProperties: { type: "object", properties: { lv: { enum: ["good", "warn", "bad"] }, why: { type: "string" } } } },
         confidence: { type: "object", properties: { level: { enum: ["low", "mid", "high"] }, sources: { type: "integer" }, riskSources: { type: "integer" } } },
+        seg: { type: ["object", "null"], description: "The /24's own conclusion from the lists service, when it answered: kind, names that named the range, and whether the score used it",
+          properties: { kind: { type: "string" }, named: { type: "integer" }, of: { type: "integer" }, applied: { type: "boolean" } } },
         summary: { type: "object", description: "What was found: location, network, flags, lists, cloud, /24 neighbours, routing, OTX, DNSBL counts" },
         sources: { type: "array", items: { type: "object", properties: { id: { type: "string" }, ok: { type: "boolean" }, ms: { type: "integer" }, d: { type: "object" }, err: { type: "string" } } } },
         dnsbl: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, listed: { type: ["boolean", "null"] }, codes: { type: "array", items: { type: "string" } } } } },

@@ -3,7 +3,7 @@
 /* one color per kind of deduction: its segment of the ring, its line under the score, its finding row, and every
    source mark that caused it */
 :root { --p-hosting: #f59e0b; --p-business: #94a3b8; --p-proxy: #ef4444; --p-vpn: #a855f7; --p-tor: #be123c; --p-abuser: #b45309; --p-risk: #ec4899; --p-dnsbl: #0ea5e9;
-  --p-lists: #d946ef; --p-drop: #7f1d1d; --p-asndrop: #92400e; --p-relay: #4f46e5;
+  --p-lists: #d946ef; --p-drop: #7f1d1d; --p-asndrop: #92400e; --p-relay: #4f46e5; --p-seg: #14b8a6;
   --ok: var(--t1); }
 h2 { font-size: 15px; font-weight: 700; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-weight: 500; white-space: nowrap; }

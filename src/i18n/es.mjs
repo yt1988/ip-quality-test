@@ -92,7 +92,7 @@ export default {
   x_last_report: "Último reporte:", x_risk_level: "Nivel:", x_reg: "Registrada en {c}", x_as_cc: "Red registrada en {c}", x_ports: "Puertos abiertos:",
   x_no_ports: "No se encontraron puertos abiertos", x_tor_yes: "En la lista de salidas de Tor", x_tor_no: "No está en la lista de salidas de Tor",
   h_parts: "Cómo se calculó la puntuación (sobre 100)",
-  p_hosting: "Centro de datos ({n} de {of} fuentes)", p_business: "Red de empresa", p_proxy: "Proxy ({n} de {of})", p_vpn: "VPN ({n} de {of})",
+  p_hosting: "Centro de datos ({n} de {of} fuentes)", p_business: "Red de empresa", p_seg: "El /24 que lo rodea es de servidores: ninguna fuente dice centro de datos, pero los nombres inversos sí", p_proxy: "Proxy ({n} de {of})", p_vpn: "VPN ({n} de {of})",
   p_tor: "Tor", p_abuser: "Reportes de abuso ({n} de {of})", p_risk: "Puntuación de fraude (media {v})", p_dnsbl: "Listas negras ({n})",
 
   h_bl: "Listas negras de correo", bl_v6: "Estas listas solo incluyen direcciones IPv4.", bl_ok: "No aparece en ninguna de las {of}.", bl_hit: "Aparece en {n} de {of}.",
@@ -110,6 +110,7 @@ export default {
   more_l: "Compruébalo en otros sitios:",
   pp_hosting: "centro de datos",
   pp_business: "red de empresa",
+  pp_seg: "/24 servidor",
   pp_proxy: "proxy",
   pp_vpn: "VPN",
   pp_tor: "Tor",
