@@ -505,6 +505,12 @@ html[data-embed] { scrollbar-gutter: auto; overflow-x: hidden; }
   .v-d { font-size: 12px; line-height: 1.45; min-height: 7.3em; }
 }
 
-/* The silent Turnstile widget a third-party lookup needs (src/human.mjs): the box is empty unless Cloudflare asks
-   for a tick, so it sits out of the way rather than in the page. */
-.tsbox { position: fixed; right: 12px; bottom: 12px; z-index: 70; }
+/* The silent Turnstile widget a third-party lookup needs (src/human.mjs): it runs off-screen, so a challenge that
+   wants a tick never appears in a corner of the page — that one is asked in the modal below instead. */
+.tsbox { position: fixed; left: -9999px; top: 0; width: 300px; height: 65px; opacity: 0; pointer-events: none; z-index: -1; }
+/* The human check asked when the silent token is not enough: the page dims and the widget stands alone in the card. */
+.dialog.tsd { width: 420px; }
+.ts-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.ts-d { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.ts-w { display: flex; justify-content: center; min-height: 65px; }
+.ts-a { display: flex; justify-content: flex-end; }

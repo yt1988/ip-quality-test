@@ -21,6 +21,7 @@ export default {
   err_h: "Não deu para verificar", err_net: "O servidor não respondeu. Tente de novo daqui a pouco.", err_bad_ip: "Isso não é um endereço IP válido. Confira e tente de novo.",
   err_private: "É um endereço privado ou reservado, então os bancos de dados públicos não têm nenhuma informação sobre ele.", err_rate: "Muitas consultas em um minuto. Espere um pouco e tente de novo.",
   err_auth: "O token da página expirou e não pôde ser renovado. Recarregue a página e tente de novo.", err_human: "A verificação humana não passou, então não dá para verificar outro endereço agora. Recarregue a página e tente de novo.",
+  ts_h: "Verificação humana", ts_d: "Verificar o endereço de outra pessoa exige a verificação da Cloudflare. O seu não precisa.", ts_later: "Cancelar",
   grade: "Nota {g}",
   g_A: "Limpo", d_A: "Nenhuma fonte marca o IP: a reputação está limpa. A maioria dos sites vai tratar você como qualquer visitante.",
   g_B: "Quase limpo", d_B: "Tem algumas marcas leves. A maioria dos sites nem liga; os mais rígidos podem pedir um CAPTCHA de vez em quando.",

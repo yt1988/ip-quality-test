@@ -18,13 +18,35 @@ import { endpoints } from "./egress.js";
   const SEG = (endpoints("ms-seg").base || "").replace(/\/+$/, "");
   const AUTH = pageAuth({ seg: SEG });
   // A lookup of another address needs a Turnstile token when the deployment has Turnstile (src/human.mjs): the page
-  // takes one as it loads, one token covers the whole batch, and a 403 "turnstile" takes a fresh one.
-  let TS = null, TSTOK = "";
+  // takes one as it loads, one token covers the whole batch, and a 403 "turnstile" takes a fresh one. The silent widget
+  // runs off-screen; when Cloudflare wants a tick, the batch asks in a modal (page dimmed, widget alone), one ask for
+  // every lane. Closing the ask stops the rest of the batch instead of asking again for the next row.
+  let TS = null, TSKEY = "", TSTOK = "", TSG = null, tsPrompt = null, tsDenied = false;
   fetch("/api/turnstile", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !j.sitekey) return;
-    TS = humanCheck({ sitekey: j.sitekey, loadScript: loadTurnstile, action: "ipqs" });
+    TSKEY = j.sitekey;
+    TS = humanCheck({ sitekey: TSKEY, loadScript: loadTurnstile, action: "ipqs" });
     TS.warm().then(tok => { if (tok) TSTOK = tok; }).catch(() => {});
   }).catch(() => {});
+  const tsBox = $("#tsGate");
+  function tsClose() {
+    if (tsBox.hidden) return;
+    if (TSG) TSG.cancel();
+    tsDenied = true; tsPrompt = null; tsBox.hidden = true;
+    document.documentElement.style.overflow = "";
+  }
+  function askHuman() {
+    if (tsPrompt) return tsPrompt;
+    if (!TSG) TSG = humanCheck({ sitekey: TSKEY, loadScript: loadTurnstile, action: "ipqs", mount: () => $("#tsW") });
+    tsBox.hidden = false; document.documentElement.style.overflow = "hidden";
+    const shut = tok => { tsPrompt = null; tsBox.hidden = true; document.documentElement.style.overflow = ""; return tok; };
+    tsPrompt = TSG.get().then(shut, () => shut(""));
+    return tsPrompt;
+  }
+  $$("[data-close]").forEach(b => { b.onclick = tsClose; });
+  tsBox.addEventListener("click", e => { if (e.target === tsBox) tsClose(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") tsClose(); });
+  $("#tsLater").onclick = tsClose;
   // a count of one picks the key_one sentence where there is one (as on the main page)
   const PLURAL = new Intl.PluralRules(LANG), plural = (k, v) => { const c = v && v.n, r = c != null && k + "_" + PLURAL.select(+c); return r && L[r] != null ? r : k; };
   const t = (k, v) => { let s = L[plural(k, v)] ?? k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; };
@@ -171,9 +193,9 @@ import { endpoints } from "./egress.js";
       let res = await send(TSTOK);
       if (res.status === 403) {
         let j = {}; try { j = await res.clone().json(); } catch (e) {}
-        if (j.error === "turnstile" && TS) {
-          // a widget that cannot run must not hold the row open
-          const tok = await Promise.race([TS.get().catch(() => ""), new Promise(r => setTimeout(() => r(""), 8000))]);
+        if (j.error === "turnstile" && TSKEY && !tsDenied) {
+          // one ask serves every lane; a visitor who closed it ends the rest of the batch as errors, not more asks
+          const tok = await askHuman();
           if (tok) { TSTOK = tok; res = await send(tok); }
         }
       }

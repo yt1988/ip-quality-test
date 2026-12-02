@@ -21,6 +21,7 @@ export default {
   err_h: "Prüfung fehlgeschlagen", err_net: "Der Server antwortet nicht. Versuch es gleich noch einmal.", err_bad_ip: "Das ist keine gültige IP-Adresse. Prüf die Eingabe und versuch es noch einmal.",
   err_private: "Das ist eine private oder reservierte Adresse – öffentliche Datenbanken wissen nichts über sie.", err_rate: "Zu viele Abfragen in einer Minute. Warte kurz und versuch es dann noch einmal.",
   err_auth: "Das Seitentoken ist abgelaufen und ließ sich nicht erneuern. Lade die Seite neu und versuche es noch einmal.", err_human: "Die Menschenprüfung wurde nicht bestanden, deshalb lässt sich gerade keine andere Adresse prüfen. Lade die Seite neu und versuche es noch einmal.",
+  ts_h: "Menschenprüfung", ts_d: "Für die Prüfung einer anderen Adresse ist die Cloudflare-Prüfung nötig. Deine eigene braucht sie nicht.", ts_later: "Abbrechen",
   grade: "Note {g}",
   g_A: "Sauber", d_A: "Keine Quelle markiert sie: sauberer Ruf. Die meisten Websites behandeln dich wie jeden anderen Besucher.",
   g_B: "Weitgehend sauber", d_B: "Ein paar kleinere Einträge. Den meisten Websites ist das egal, strenge zeigen ab und zu ein CAPTCHA.",

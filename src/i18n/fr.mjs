@@ -21,6 +21,7 @@ export default {
   err_h: "Vérification impossible", err_net: "Le serveur ne répond pas. Réessayez dans un instant.", err_bad_ip: "Ce n’est pas une adresse IP valide. Vérifiez-la et réessayez.",
   err_private: "C’est une adresse privée ou réservée : les bases de données publiques n’ont aucune information dessus.", err_rate: "Trop de vérifications en une minute. Patientez un instant et réessayez.",
   err_auth: "Le jeton de la page a expiré et n’a pas pu être renouvelé. Rechargez la page et réessayez.", err_human: "La vérification humaine n’a pas abouti : impossible de vérifier une autre adresse pour l’instant. Rechargez la page et réessayez.",
+  ts_h: "Vérification humaine", ts_d: "Vérifier l’adresse de quelqu’un d’autre demande de passer la vérification Cloudflare. La vôtre n’en a pas besoin.", ts_later: "Annuler",
   grade: "Note {g}",
   g_A: "Propre", d_A: "Aucune source ne la signale, sa réputation est propre. Les sites vous verront comme un visiteur ordinaire.",
   g_B: "Plutôt propre", d_B: "Quelques signalements mineurs. La plupart des sites ne s’en soucient pas ; les plus stricts peuvent parfois demander un CAPTCHA.",

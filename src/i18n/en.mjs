@@ -21,6 +21,7 @@ export default {
   err_h: "Couldn't check", err_net: "The server didn't answer. Try again in a moment.", err_bad_ip: "That isn't a valid IP address. Check it and try again.",
   err_private: "That's a private or reserved address, so public databases know nothing about it.", err_rate: "Too many checks in a minute. Wait a moment and try again.",
   err_auth: "The page's token expired and couldn't be renewed. Reload the page and try again.", err_human: "The human check didn't pass, so another address can't be checked right now. Reload the page and try again.",
+  ts_h: "Human check", ts_d: "Checking another address runs a Cloudflare check. Finish it to continue; checking your own address needs none.", ts_later: "Cancel",
   grade: "Grade {g}",
   g_A: "Clean", d_A: "Nothing in the sources flags it: a clean reputation. Most sites will treat you like any other visitor.",
   g_B: "Mostly clean", d_B: "A few minor marks. Most sites won't care; strict ones may show a CAPTCHA now and then.",

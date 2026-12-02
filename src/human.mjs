@@ -21,12 +21,12 @@ export function loadTurnstile(doc = globalThis.document) {
 }
 
 // get() resolves to a fresh token, or "" when the widget is unavailable or refused; tokens are taken one at a time.
-export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = globalThis.document, action = "ipqs" }) {
+// `mount` names the element the widget is rendered into (the modal's #tsW); left out, it renders off-screen, where it
+// can pass silently but a challenge that needs a tick is never shown — the caller asks for that one in the modal.
+export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = globalThis.document, action = "ipqs", mount }) {
   let ready = null, id = null, pending = null, queue = Promise.resolve();
   const ensure = () => ready ||= loadScript(doc).then(ts => {
-    const box = doc.createElement("div");
-    box.className = "tsbox";
-    doc.body.appendChild(box);
+    const box = (mount && mount()) || (() => { const b = doc.createElement("div"); b.className = "tsbox"; doc.body.appendChild(b); return b; })();
     id = ts.render(box, {
       sitekey, action, theme: "auto", appearance: "interaction-only", execution: "execute", retry: "never",
       callback: tok => { const p = pending; pending = null; if (p) p.ok(tok); },
@@ -44,5 +44,7 @@ export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = globalTh
     get() { const p = queue.then(once); queue = p.catch(() => ""); return p; },
     // taken as the page loads, so the first lookup of another address does not wait for a challenge
     warm() { return this.get().catch(() => ""); },
+    // the visitor closed the ask: the pending get() answers "" and the next one starts a new challenge
+    cancel() { const p = pending; pending = null; if (p) p.ok(""); },
   };
 }

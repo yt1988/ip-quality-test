@@ -21,6 +21,7 @@ export default {
   err_h: "No se pudo revisar", err_net: "El servidor no respondió. Inténtalo de nuevo en un momento.", err_bad_ip: "Eso no es una dirección IP válida. Revísala e inténtalo otra vez.",
   err_private: "Es una dirección privada o reservada, así que las bases de datos públicas no tienen información sobre ella.", err_rate: "Demasiadas consultas en un minuto. Espera un momento e inténtalo de nuevo.",
   err_auth: "El token de la página caducó y no se pudo renovar. Recarga la página e inténtalo de nuevo.", err_human: "La verificación humana no se superó, así que ahora no se puede comprobar otra dirección. Recarga la página e inténtalo de nuevo.",
+  ts_h: "Verificación humana", ts_d: "Para comprobar la dirección de otra persona hay que pasar la verificación de Cloudflare. La tuya no la necesita.", ts_later: "Cancelar",
   grade: "Nivel {g}",
   g_A: "Limpia", d_A: "Ninguna fuente la marca: reputación limpia. Casi todos los sitios te tratarán como un visitante más.",
   g_B: "Casi limpia", d_B: "Tiene algunas marcas menores. A la mayoría de los sitios no les importa; los más estrictos pueden pedir un CAPTCHA de vez en cuando.",

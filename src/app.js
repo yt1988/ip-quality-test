@@ -81,7 +81,9 @@ import { humanCheck } from "./human.mjs";
 
   /* ---------- dialogs ---------- */
   function openDlg(id) { $("#" + id).hidden = false; document.documentElement.style.overflow = "hidden"; $("#" + id + " [data-close]").focus(); }
-  function closeDlg() { $$(".scrim").forEach(s => { s.hidden = true; }); document.documentElement.style.overflow = ""; }
+  // closing the human-check ask cancels the check waiting on it, rather than leaving it pending off the page
+  let tsAbort = null;
+  function closeDlg() { if (!$("#tsGate").hidden && tsAbort) tsAbort(); $$(".scrim").forEach(s => { s.hidden = true; }); document.documentElement.style.overflow = ""; }
   $$("[data-close]").forEach(b => { b.onclick = closeDlg; });
   $$(".scrim").forEach(s => s.addEventListener("click", e => { if (e.target === s) closeDlg(); }));
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeDlg(); });
@@ -122,26 +124,52 @@ import { humanCheck } from "./human.mjs";
   const AUTH = pageAuth({ seg: SEG, dns: DNS_BASE, anchors: [ANCHORS.cn, ANCHORS.intl] });
   const fetchAuthed = (u, init) => AUTH.load(u, init);
   // A lookup of another address asks for a Turnstile token (src/human.mjs) when the deployment has Turnstile. The
-  // token is taken as the page loads and replaced when the Worker says it is gone (403 "turnstile"); TSP settles once
-  // the site key is known, so a check that starts first can wait for it.
-  let TS = null, TSTOK = "", tsResolve;
+  // silent widget runs off-screen and its token is taken as the page loads; when Cloudflare wants a tick, the check
+  // asks in a modal instead — page dimmed, widget alone in the card — so no challenge is left in a corner of the page.
+  // TSP settles once the site key is known, so a check that starts first can wait for it.
+  let TS = null, TSTOK = "", TSG = null, tsPrompt = null, tsResolve;
   const TSP = new Promise(r => { tsResolve = r; });
+  function askHuman() {
+    if (tsPrompt) return tsPrompt;
+    // the embedded line check hides every scrim, so it asks off-screen instead, and never holds its check open
+    if (EMBED) return TS ? Promise.race([TS.get().catch(() => ""), new Promise(r => setTimeout(() => r(""), 8000))]) : Promise.resolve("");
+    const box = $("#tsGate");
+    if (!TSG) TSG = humanCheck({ sitekey: CFK, loadScript: loadTurnstile, action: "ipqs", mount: () => $("#tsW") });
+    box.hidden = false; document.documentElement.style.overflow = "hidden";
+    tsPrompt = new Promise(resolve => {
+      let done = false;
+      const finish = tok => {
+        if (done) return; done = true;
+        tsPrompt = null; tsAbort = null; box.hidden = true;
+        document.documentElement.style.overflow = "";
+        resolve(tok);
+      };
+      tsAbort = () => { TSG.cancel(); finish(""); };
+      TSG.get().then(finish, () => finish(""));
+    });
+    return tsPrompt;
+  }
   const checkFetch = async (u, init) => {
     const send = tok => AUTH.load(u, { ...init, headers: tok ? { "X-Turnstile-Token": tok } : {} });
     let res = await send(TSTOK);
     if (res.status === 403) {
       let j = {}; try { j = await res.clone().json(); } catch (e) {}
       if (j.error === "turnstile") {
-        const h = TS || await Promise.race([TSP, new Promise(r => setTimeout(() => r(null), 2500))]);
-        if (h) {
-          // a widget that cannot run (blocked, or a challenge nobody answers) must not hold the check open
-          const tok = await Promise.race([h.get().catch(() => ""), new Promise(r => setTimeout(() => r(""), 8000))]);
-          if (tok) { TSTOK = tok; res = await send(tok); }
+        // a token taken while this request was in flight is worth one try before asking
+        const late = TSTOK; TSTOK = "";
+        if (late) res = await send(late);
+        if (res.status === 403) {
+          const h = TS || await Promise.race([TSP, new Promise(r => setTimeout(() => r(null), 2500))]);
+          if (h && CFK) {
+            const tok = await askHuman();
+            if (tok) { TSTOK = tok; res = await send(tok); }
+          }
         }
       }
     }
     return res;
   };
+  $("#tsLater").onclick = () => closeDlg();
   const getJ = (u, ms = 5000) => fetchAuthed(u, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(ms) }).then(r => r.ok ? r.json() : Promise.reject());
   const getT = (u, ms = 5000) => fetchAuthed(u, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(ms) }).then(r => r.ok ? r.text() : Promise.reject());
   // the tooltip: rows and marks that explain themselves on hover (data-why)
@@ -295,6 +323,8 @@ import { humanCheck } from "./human.mjs";
     // a shared result's page checks nothing itself: a check starts on the language page
     if (SHARE_CODE) { location.href = D.paths[LANG] + (ip ? "?ip=" + encodeURIComponent(ip) : ""); return; }
     if (RUN) RUN.abort();
+    // a check that starts (a new address, or the address dropped and the home shown again) ends an open ask
+    if (!$("#tsGate").hidden && tsAbort) tsAbort();
     const ctl = RUN = new AbortController();
     lastIp = ip;
     if (push) {
