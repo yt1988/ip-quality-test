@@ -392,6 +392,8 @@ html[data-embed] { scrollbar-gutter: auto; overflow-x: hidden; }
   .help-b { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .help-nav { display: none; }
   .help-b .help-pick { display: flex; }
+  /* the native picker is the navigation here; dropping the step arrows gives the question its whole width */
+  .help-pick .icon-btn { display: none; }
 }
 /* phones: the score becomes one compact row, and the verdict's text spans the card instead of a 200px column
    beside a dial that has nothing under it */

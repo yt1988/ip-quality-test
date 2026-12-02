@@ -90,7 +90,8 @@ import { humanCheck } from "./human.mjs";
   // help: one answer at a time; a picker with previous / next on phones
   let helpIdx = 0;
   const helpN = $$("#helpNav [data-hq]").length;
-  $("#helpSel").innerHTML = $$("#helpNav [data-hq]").map((b, i) => `<option value="${i}">${i + 1} / ${helpN} · ${esc(b.textContent)}</option>`).join("");
+  // the picker shows the question alone: a position prefix pushed the longest questions into an ellipsis on phones
+  $("#helpSel").innerHTML = $$("#helpNav [data-hq]").map((b, i) => `<option value="${i}">${esc(b.textContent)}</option>`).join("");
   function showHelp(i) {
     helpIdx = Math.max(0, Math.min(helpN - 1, i));
     $$("#helpNav [data-hq]").forEach(b => b.setAttribute("aria-selected", +b.dataset.hq === helpIdx));
