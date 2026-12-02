@@ -6,6 +6,7 @@
 import { parseList, rowOf, packRows, unpackRows, sortRows, fitOf, MAX, SEGS, inRange, rangeLabel } from "./batch.mjs";
 import { readSeg, addrLines, ST, verdictOf } from "./seg.mjs";
 import { pageAuth } from "./auth.mjs";
+import { humanCheck, loadTurnstile } from "./human.mjs";
 import { endpoints } from "./egress.js";
 
 (function () {
@@ -16,6 +17,14 @@ import { endpoints } from "./egress.js";
   // The /24 portrait service's base address (server/): the shell injects it as ms-seg. Without it the block stays hidden.
   const SEG = (endpoints("ms-seg").base || "").replace(/\/+$/, "");
   const AUTH = pageAuth({ seg: SEG });
+  // A lookup of another address needs a Turnstile token when the deployment has Turnstile (src/human.mjs): the page
+  // takes one as it loads, one token covers the whole batch, and a 403 "turnstile" takes a fresh one.
+  let TS = null, TSTOK = "";
+  fetch("/api/turnstile", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.sitekey) return;
+    TS = humanCheck({ sitekey: j.sitekey, loadScript: loadTurnstile, action: "ipqs" });
+    TS.warm().then(tok => { if (tok) TSTOK = tok; }).catch(() => {});
+  }).catch(() => {});
   // a count of one picks the key_one sentence where there is one (as on the main page)
   const PLURAL = new Intl.PluralRules(LANG), plural = (k, v) => { const c = v && v.n, r = c != null && k + "_" + PLURAL.select(+c); return r && L[r] != null ? r : k; };
   const t = (k, v) => { let s = L[plural(k, v)] ?? k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; };
@@ -158,7 +167,15 @@ import { endpoints } from "./egress.js";
   async function check(ip, me) {
     for (let tries = 0; tries < 4; tries++) {
       while (Date.now() < pauseUntil) { if (me !== run) return null; await sleep(500); }
-      const res = await fetch("/api/check?ip=" + encodeURIComponent(ip), { credentials: "omit", signal: AbortSignal.timeout(30000) });
+      const send = tok => AUTH.load("/api/check?ip=" + encodeURIComponent(ip), { credentials: "omit", signal: AbortSignal.timeout(30000), headers: tok ? { "X-Turnstile-Token": tok } : {} });
+      let res = await send(TSTOK);
+      if (res.status === 403) {
+        let j = {}; try { j = await res.clone().json(); } catch (e) {}
+        if (j.error === "turnstile" && TS) {
+          const tok = await TS.get().catch(() => "");
+          if (tok) { TSTOK = tok; res = await send(tok); }
+        }
+      }
       if (res.status === 429) {
         const s = Math.max(5, Math.min(120, +res.headers.get("Retry-After") || 60));
         pauseUntil = Math.max(pauseUntil, Date.now() + s * 1000);

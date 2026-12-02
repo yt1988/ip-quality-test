@@ -60,14 +60,18 @@ batch page's parsing and links, the connection and /24 readers, and that every l
 ### The public API and the hosted instance are two different things
 
 The repository provides `/api/check` and `/api/resolve` with no key and open CORS; that is a property of the code, and
-`npx wrangler deploy` gives anyone the same API. **The hosted instance at 1ms.dog is not obliged to serve unlimited
-automated traffic.** Its limits are the operator's, it may challenge or block automated clients (WAF), and its figures
-are no promise about another deployment. So:
+`npx wrangler deploy` gives anyone the same API. **The 1ms.dog instance is a demo, not a public API service:** it is rate
+limited, challenges third-party lookups and may refuse automated clients (WAF), promises no availability, quota or
+stability, and its figures are no promise about another deployment. So:
 
+- A check of the caller's own address is the free one and stays so; a lookup of another address can be gated. With
+  `MS_AUTH_SECRET` set the Worker wants the shell's page token (`Authorization: Bearer v1…`, scope `ipqs`), and with
+  Turnstile configured it wants `X-Turnstile-Token`; both are checked before the cache and any source. A self-hosted
+  copy sets neither and stays open. Test both refusals with `curl` after a deploy that sets them.
 - Don't add origin/Referer/`Sec-Fetch-Site` checks to these endpoints as a cost-control measure: they break documented
   `curl` use and self-hosting, and a client that spoofs a User-Agent spoofs those headers too.
-- Control cost at the edge (WAF rules, rate limits) or by a documented quota, and say so in the README when the hosted
-  instance is stricter than the code.
+- Control cost at the edge (WAF rules, rate limits) or by a documented quota or gate, and say so in the README when the
+  hosted instance is stricter than the code.
 - 1ms.dog's own rule tables (the WAF rules, the per-path limits) belong to the shell/operator, not to this repository.
 
 ## Deploy the pages and the Worker
@@ -82,12 +86,14 @@ Or connect the repository to Cloudflare Workers Builds so every push to `main` d
 [README.md](README.md).
 
 Worker secrets (set with `npx wrangler secret put <NAME>`): `TURNSTILE_SITEKEY` and `TURNSTILE_SECRET` (the
-human-check test; without them it stays hidden), and the optional source keys listed in `wrangler.toml`
-(`IPQS_KEY`, `ABUSEIPDB_KEY`, `SCAMALYTICS_USER` + `SCAMALYTICS_KEY`, `IPDATA_KEY`, `PROXYCHECK_KEY`, `IPAPI_IS_KEY`,
-`IP2LOCATION_KEY`, `IPINFO_TOKEN`); a source without its key is left out. Bindings in `wrangler.toml`: `ASSETS`, the
-rate limit `LIMIT` (20 fresh lookups per visitor address a minute), and `MS_ANCHORS` / `MS_EGRESS` (the page's own
-measurement endpoints, injected by the shell's Worker at deploy time; this repository's Worker and built CSP carry no
-probe hosts). `SEG_URL` — the address of the lists service below — is a **secret**: set it in the dashboard with
+human-check test; without them it stays hidden, and with them a third-party lookup also needs `X-Turnstile-Token`),
+`MS_AUTH_SECRET` (the shell's token signing secret; without it no page token is checked), and the optional source keys
+listed in `wrangler.toml` (`IPQS_KEY`, `ABUSEIPDB_KEY`, `SCAMALYTICS_USER` + `SCAMALYTICS_KEY`, `IPDATA_KEY`,
+`PROXYCHECK_KEY`, `IPAPI_IS_KEY`, `IP2LOCATION_KEY`, `IPINFO_TOKEN`); a source without its key is left out. Bindings in
+`wrangler.toml`: `ASSETS`, the rate limit `LIMIT` (20 fresh lookups per visitor address a minute), the Analytics Engine
+dataset `AE` (`ipqs_checks`: one point per `/api/check`, never the address; remove the block to turn it off), and
+`MS_ANCHORS` / `MS_EGRESS` (the page's own measurement endpoints, injected by the shell's Worker at deploy time; this
+repository's Worker and built CSP carry no probe hosts). `SEG_URL` — the address of the lists service below — is a **secret**: set it in the dashboard with
 `npx wrangler secret put SEG_URL`, not in `wrangler.toml` (a plain `[vars]` entry is erased by a Workers Builds deploy).
 It is `SEG_URL` and not `SEG` because a deployed plain `SEG` variable would block a secret of that name.
 Unset, the exact-address list source is left out, and so is the score's /24 deduction: with the service configured,

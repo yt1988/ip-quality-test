@@ -89,12 +89,15 @@ GET /api                        接口清单（给脚本读）
 GET /openapi.json               OpenAPI 3.1 文档
 ```
 
-上面这些端点**是开源项目提供的**：代码里不需要任何密钥，`npx wrangler deploy` 就能得到同样的 API。**但线上实例没有义务免费承担无上限的自动化流量。** 1ms.dog 上的部署有自己的限速，也会挑战或拦截自动化客户端，它的额度不代表你的部署。需要确定的配额就自己部署一份。
+上面这些端点**是开源项目提供的**：代码里不需要任何密钥，`npx wrangler deploy` 就能得到同样的 API。**1ms.dog 上的实例是演示，不是面向公众的 API 服务**：它有自己的限速，会挑战或拦截自动化客户端，不承诺可用性、额度或稳定性，它的数据也说明不了你的部署。要用就自己 `npx wrangler deploy`（见「自己部署」）。
+
+查自己的地址（不带 `ip`）是免费的：不要密钥，也不要令牌，页面平时就是这么用的。查别人的地址属于花钱的那一类，部署可以加一道门：设置了 `MS_AUTH_SECRET` 时要求 shell 签发的页面令牌（`Authorization: Bearer v1.…`，scope 为 `ipqs`），配置了 Turnstile 时要求请求头 `X-Turnstile-Token` 里带有效的 Turnstile 令牌。页面会自己取这两个令牌，脚本得自己带。两项检查都在读缓存和查任何来源**之前**完成，被拒的请求不会花掉上游调用。401 的 `error` 是 `no_token` 或 `bad_token`，403 是 `turnstile`，都附一句人能读懂的 `message`；自部署默认两者都不配置，保持开放。
 
 流式返回 NDJSON：先是一行 `start`（列出所有行），每个来源返回时一行 `src`，每个黑名单一行 `bl`，最后一行 `done`，包含 `score`、`grade`、`parts`、`notes`、`uses` 和 `summary`。`?format=json` 会等所有来源返回，给出 `{ip, version, self, at, cached, rate_limit, score, grade, parts, notes, uses, confidence, summary, sources, dnsbl, elsewhere}`（开放 CORS）；`notes` 和扣分项带的是文案 key 和参数，不是整句。每个地址的结果缓存 6 小时。每个访问者每分钟最多 20 次新查询：每个回答都带 `X-RateLimit-Limit` 和 `X-RateLimit-Window`，JSON 里的 `rate_limit` 重复这条规则，429 带 `Retry-After` 和 `{error: "rate"}`（命中缓存不计次）。
 
 ```bash
-curl -s 'https://ipqs.1ms.dog/api/check?ip=8.8.8.8&format=json' | jq '{score, grade, cc: .summary.cc, asn: .summary.asn}'
+# 在自己部署的实例上（先绑定域名，见「自己部署」）：
+curl -s 'https://<你的域名>/api/check?ip=8.8.8.8&format=json' | jq '{score, grade, cc: .summary.cc, asn: .summary.asn}'
 ```
 
 分享的结果在 `/r/<code>`（或 `/<语言>/r/<code>`）：code 是各来源的回答，压缩后用 base64url 编码，前面带格式版本号（`src/share.mjs`）。Worker 会把等级和分数写进这个页面的链接预览。分享弹窗本身是 1ms.dog 各工具共用的组件，原样复制自 [1ms-shell](https://github.com/yt1988/1ms-shell) 到 `public/assets/share/`，本页只负责在卡片上画出结果。
@@ -110,7 +113,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-只有一个 Worker：页面是静态资源（免费、不计请求数），`src/worker.js` 负责 `/api/check`。`wrangler.toml` 关闭了 `*.workers.dev` 和预览地址；在 **Workers & Pages → ipqs → Settings → Domains & Routes** 绑定自己的域名，或者临时设置 `workers_dev = true` 试用。用 `npx wrangler secret put IPQS_KEY` 等命令添加密钥。Cloudflare 人机验证实测（访客点按钮才运行的 Turnstile 小组件）要设置 `TURNSTILE_SITEKEY` 和 `TURNSTILE_SECRET` 后才会出现：在控制台的 **Turnstile** 里建一个托管模式的小组件。「你的连接」两格（DNS 解析器、TCP 握手）由浏览器直接读 1ms.dog 自己的服务器：本站解析服务器的权威 DNS（github.com/yt1988/dns-test 的 `server/dns`）和 who 在本站东京检测服务器上的探针。这两个地址是部署注入的：1ms.dog 上由 shell 的 Worker 把 `MS_ANCHORS`（`cn=https://…;intl=https://…`）和可选的 `MS_EGRESS` 写进页面；自部署副本没有这样的 shell 时这两格不显示。没有这些服务的自部署副本也不显示。「C 段画像」卡片读的是 `server/`（Go 写的服务，部署在 1ms.dog 的 VPS 上，见 `server/README.md`），地址写在 `scripts/build.mjs` 的 `SEG` 里；为空时卡片不显示。同一个服务还提供单地址名单查询：在 `wrangler.toml` 的 `[vars] SEG` 填它的地址，为空则这个来源不显示。
+只有一个 Worker：页面是静态资源（免费、不计请求数），`src/worker.js` 负责 `/api/check`。`wrangler.toml` 关闭了 `*.workers.dev` 和预览地址；在 **Workers & Pages → ipqs → Settings → Domains & Routes** 绑定自己的域名，或者临时设置 `workers_dev = true` 试用。用 `npx wrangler secret put IPQS_KEY` 等命令添加密钥。Cloudflare 人机验证实测（访客点按钮才运行的 Turnstile 小组件）要设置 `TURNSTILE_SITEKEY` 和 `TURNSTILE_SECRET` 后才会出现：在控制台的 **Turnstile** 里建一个托管模式的小组件。「你的连接」两格（DNS 解析器、TCP 握手）由浏览器直接读 1ms.dog 自己的服务器：本站解析服务器的权威 DNS（github.com/yt1988/dns-test 的 `server/dns`）和 who 在本站东京检测服务器上的探针。这两个地址是部署注入的：1ms.dog 上由 shell 的 Worker 把 `MS_ANCHORS`（`cn=https://…;intl=https://…`）和可选的 `MS_EGRESS` 写进页面；自部署副本没有这样的 shell 时这两格不显示。没有这些服务的自部署副本也不显示。「C 段画像」卡片读的是 `server/`（Go 写的服务，部署在 1ms.dog 的 VPS 上，见 `server/README.md`），地址写在 `scripts/build.mjs` 的 `SEG` 里；为空时卡片不显示。同一个服务还提供单地址名单查询和评分的 /24 扣分：用 `npx wrangler secret put SEG_URL` 把它的地址设为密钥，为空则两者都不出现。每次 `/api/check` 会向 Analytics Engine 的 `ipqs_checks` 数据集写一个数据点：国家、ASN、User-Agent 类别、Referer 域名、是否命中缓存、状态码、是不是第三方查询，**不记 IP**；不需要就删掉 `[[analytics_engine_datasets]]` 那一段。用 `npx wrangler secret put MS_AUTH_SECRET` 填上 shell 的签名密钥后，查别人的地址还要带页面令牌（scope `ipqs`）；不设置就和普通自部署一样不需要。
 
 要让 canonical 标签和站点地图用你自己的域名，用 `SITE_URL` 重新构建：
 

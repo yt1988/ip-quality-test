@@ -92,14 +92,22 @@ GET /openapi.json               the OpenAPI 3.1 document
 ```
 
 The endpoints above are what this open-source project provides: nothing in the code needs a key, and `npx wrangler deploy`
-gives you the same API. **A hosted instance is not obliged to serve unlimited automated traffic.** The live 1ms.dog
-deployment applies its own rate limits and may challenge or block automated clients, and its figures are not a promise
-about yours. Self-host it if you need a guaranteed quota.
+gives you the same API. **The 1ms.dog instance is a demo, not a public API service:** it applies its own rate limits,
+may challenge or block automated clients, promises no availability or quota, and its figures say nothing about another
+deployment. Build against your own `npx wrangler deploy` (see Self-hosting).
+
+A check of your own address (no `ip`) is the free one: no key, no token, and the page uses it for every visitor. A
+lookup of another address is the expensive kind, and a deployment can gate it: with `MS_AUTH_SECRET` set it wants the
+shell's page token (`Authorization: Bearer v1.…`, scope `ipqs`), and with Turnstile configured it wants a Turnstile
+token in `X-Turnstile-Token`. The page gets both itself; a script has to. Both are checked before the cache is read and
+before any source is asked, so a refused request costs nothing. A 401 is `no_token` or `bad_token`, a 403 is
+`turnstile`, each with a sentence in `message`; the self-hosted default configures neither and stays open.
 
 The streamed answer is NDJSON: a `start` line listing the rows, one `src` line per source and one `bl` line per blocklist as they answer, then a `done` line with `score`, `grade`, `parts`, `notes`, `uses` and `summary`. `?format=json` waits for every source and returns `{ip, version, self, at, cached, rate_limit, score, grade, parts, notes, uses, confidence, summary, sources, dnsbl, elsewhere}` (CORS open); notes and deductions carry an i18n key and parameters, not a sentence. Answers are cached for six hours per address. Fresh lookups are limited to 20 a minute per visitor: `X-RateLimit-Limit` and `X-RateLimit-Window` say the policy on every answer, `rate_limit` repeats it in the JSON, and a 429 carries `Retry-After` with `{error: "rate"}` (a cached answer doesn't count).
 
 ```bash
-curl -s 'https://ipqs.1ms.dog/api/check?ip=8.8.8.8&format=json' | jq '{score, grade, cc: .summary.cc, asn: .summary.asn}'
+# on your own deployment (bind a domain first; see Self-hosting):
+curl -s 'https://<your-domain>/api/check?ip=8.8.8.8&format=json' | jq '{score, grade, cc: .summary.cc, asn: .summary.asn}'
 ```
 
 Shared results live at `/r/<code>` (or `/<lang>/r/<code>`): the code is the answers, deflated and base64url-encoded, behind a format number (`src/share.mjs`). The Worker puts the grade and score into that page's link preview. The share dialog itself is the one every 1ms.dog tool uses, copied verbatim from [1ms-shell](https://github.com/yt1988/1ms-shell) into `public/assets/share/`; this page only draws its result on the card.
@@ -115,7 +123,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-It's one Worker: the pages are static assets (free, unmetered), and `src/worker.js` answers `/api/check`. `wrangler.toml` turns off `*.workers.dev` and preview URLs; bind your own domain under **Workers & Pages → ipqs → Settings → Domains & Routes**, or set `workers_dev = true` for a quick test. Add keys with `npx wrangler secret put IPQS_KEY` and so on. The Cloudflare human-check test (a Turnstile widget the visitor runs with a button) appears only once `TURNSTILE_SITEKEY` and `TURNSTILE_SECRET` are set: create a widget in managed mode under **Turnstile** in the dashboard. The two connection cells (DNS resolver, TCP handshake) read 1ms.dog's own servers from the browser: the authoritative DNS of this site's resolver (github.com/yt1988/dns-test, `server/dns`) and who's probe on this site's Tokyo test server. Their host names are deploy-time data: on 1ms.dog the shell's Worker injects `MS_ANCHORS` (`cn=https://…;intl=https://…`) and optionally `MS_EGRESS` into the page; a self-hosted copy without such a shell leaves the cells hidden. A fork without those services doesn't show the cells. The /24 portrait card reads `server/` (Go, on the 1ms.dog VPS; see `server/README.md`), at the address in the shell-injected `<meta name="ms-seg">`; without it the card stays hidden. The same service answers the exact-address list lookup and the score's /24 deduction: set the secret `SEG_URL` to its address with `npx wrangler secret put SEG_URL` (unset leaves both out).
+It's one Worker: the pages are static assets (free, unmetered), and `src/worker.js` answers `/api/check`. `wrangler.toml` turns off `*.workers.dev` and preview URLs; bind your own domain under **Workers & Pages → ipqs → Settings → Domains & Routes**, or set `workers_dev = true` for a quick test. Add keys with `npx wrangler secret put IPQS_KEY` and so on. The Cloudflare human-check test (a Turnstile widget the visitor runs with a button) appears only once `TURNSTILE_SITEKEY` and `TURNSTILE_SECRET` are set: create a widget in managed mode under **Turnstile** in the dashboard. The two connection cells (DNS resolver, TCP handshake) read 1ms.dog's own servers from the browser: the authoritative DNS of this site's resolver (github.com/yt1988/dns-test, `server/dns`) and who's probe on this site's Tokyo test server. Their host names are deploy-time data: on 1ms.dog the shell's Worker injects `MS_ANCHORS` (`cn=https://…;intl=https://…`) and optionally `MS_EGRESS` into the page; a self-hosted copy without such a shell leaves the cells hidden. A fork without those services doesn't show the cells. The /24 portrait card reads `server/` (Go, on the 1ms.dog VPS; see `server/README.md`), at the address in the shell-injected `<meta name="ms-seg">`; without it the card stays hidden. The same service answers the exact-address list lookup and the score's /24 deduction: set the secret `SEG_URL` to its address with `npx wrangler secret put SEG_URL` (unset leaves both out). The Worker writes one Analytics Engine point per `/api/check` to the `ipqs_checks` dataset: country, ASN, user-agent class, referer domain, cache hit, status and third-party or not, never the address; remove the `[[analytics_engine_datasets]]` block to turn it off. With `npx wrangler secret put MS_AUTH_SECRET` set to the shell's signing secret, a lookup of another address also needs its page token (scope `ipqs`); unset, as on a plain self-hosted copy, it does not.
 
 To put your own domain into canonical tags and the sitemap, rebuild with `SITE_URL`:
 

@@ -440,3 +440,25 @@ Old answers and old links: cached answers written before this change have no `se
 six hours run out — the cache keeps answers, never scores, so nothing needs invalidating or re-versioning. A shared
 link made before this change has no `g` field and replays as it did; a new link carries `g: {k: "hosting", n: …}` so
 opening it replays the score it showed, whatever the /24 says later.
+
+## A page token and a human check before the expensive lookup (2026-12-02)
+
+The sources are free services, and a check of someone else's address spends twelve of them at once. The owner's
+decision: the demo at 1ms.dog keeps the address a visitor checks in the page but does not serve third-party lookups to
+scripts at large. So a deployment can gate exactly those, and the repository keeps the gate in the Worker, before the
+cache is read and before any source is asked — a refused request costs nothing upstream and does not count against the
+rate limit. A check of the caller's own address (no `ip`, or `ip` equal to Cloudflare's view of the connection) stays
+free of both gates; that is the page's normal path and the check that makes the demo worth visiting.
+
+The two gates are independent switches. `MS_AUTH_SECRET` (the shell's signing secret) turns on the page token: the
+same `v1.<exp>.<nonce>.<scope>.<hmac>` the other 1ms.dog endpoints use, scope `ipqs`, verified with WebCrypto and
+refused with 401 `no_token`/`bad_token`. Turnstile turns on the human check when both `TURNSTILE_SITEKEY` and
+`TURNSTILE_SECRET` are set (they already exist for the page's card): the page renders a second, silent widget in
+execute mode and sends its token in `X-Turnstile-Token`; the Worker verifies it once at Cloudflare and keeps the answer
+for five minutes under a digest of token and connection, so a batch of twenty costs one siteverify and the token is
+still useless from another address. A failure is 403 `turnstile`. Either secret left unset means that gate is off,
+which is the self-hosted default. A page token lasts five minutes and is bound to nothing but that short life; the page
+renews it once from `/_ms/token` on a 401 and retries once, and the Turnstile token the same way on a 403.
+
+The deployment's own measurement is an Analytics Engine dataset, `ipqs_checks`: country, ASN, user-agent class,
+referer domain, cache hit, status and third-party or not. The user-agent string and the address are not written.

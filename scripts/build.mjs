@@ -193,9 +193,13 @@ export async function build({ check = false } = {}) {
 - Page: ${SITE}/ (also ${langs.slice(1).map(([, s]) => "/" + s + "/").join(", ")})
 - Any address or hostname: ${SITE}/?ip=8.8.8.8
 - Up to 20 addresses at once, as one table: ${SITE}/batch/
-- API (NDJSON stream, one line per source, then the score; add &format=json for one document): ${SITE}/api/check?ip=8.8.8.8
-- OpenAPI: ${SITE}/openapi.json
+- API (this project, self-hosted: NDJSON stream, one line per source, then the score; add &format=json for one
+  document): /api/check?ip=8.8.8.8 — a check of your own address (no ip) needs no key or token; on a deployment that
+  configures them, a third-party lookup needs the page token and a Turnstile token.
+- OpenAPI: /openapi.json
 - Source code: https://github.com/yt1988/ip-quality-test
+- This 1ms.dog instance is a demo, not a public API service: rate-limited, Turnstile-checked on third-party lookups,
+  may refuse automated clients, and promises no availability or quota.
 
 - More 1ms.dog tools: https://1ms.dog/
 `;

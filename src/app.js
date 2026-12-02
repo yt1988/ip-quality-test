@@ -11,6 +11,7 @@ import { readSeg, addrLines } from "./seg.mjs";
 import { reportOf } from "./report.mjs";
 import { endpoints, groupExits, netOf, readAnchors } from "./egress.js";
 import { pageAuth } from "./auth.mjs";
+import { humanCheck } from "./human.mjs";
 
 (function () {
   "use strict";
@@ -120,6 +121,26 @@ import { pageAuth } from "./auth.mjs";
   // The shell's short-lived token rides on the deployment's own endpoints only; a 401 refreshes it once.
   const AUTH = pageAuth({ seg: SEG, dns: DNS_BASE, anchors: [ANCHORS.cn, ANCHORS.intl] });
   const fetchAuthed = (u, init) => AUTH.load(u, init);
+  // A lookup of another address asks for a Turnstile token (src/human.mjs) when the deployment has Turnstile. The
+  // token is taken as the page loads and replaced when the Worker says it is gone (403 "turnstile"); TSP settles once
+  // the site key is known, so a check that starts first can wait for it.
+  let TS = null, TSTOK = "", tsResolve;
+  const TSP = new Promise(r => { tsResolve = r; });
+  const checkFetch = async (u, init) => {
+    const send = tok => AUTH.load(u, { ...init, headers: tok ? { "X-Turnstile-Token": tok } : {} });
+    let res = await send(TSTOK);
+    if (res.status === 403) {
+      let j = {}; try { j = await res.clone().json(); } catch (e) {}
+      if (j.error === "turnstile") {
+        const h = TS || await Promise.race([TSP, new Promise(r => setTimeout(() => r(null), 2500))]);
+        if (h) {
+          const tok = await h.get().catch(() => "");
+          if (tok) { TSTOK = tok; res = await send(tok); }
+        }
+      }
+    }
+    return res;
+  };
   const getJ = (u, ms = 5000) => fetchAuthed(u, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(ms) }).then(r => r.ok ? r.json() : Promise.reject());
   const getT = (u, ms = 5000) => fetchAuthed(u, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(ms) }).then(r => r.ok ? r.text() : Promise.reject());
   // the tooltip: rows and marks that explain themselves on hover (data-why)
@@ -294,12 +315,12 @@ import { pageAuth } from "./auth.mjs";
     const slow = setTimeout(() => ctl.abort(), 15000);
     let res;
     const q = new URLSearchParams(); if (ask) q.set("ip", ask); if (fresh) q.set("fresh", "1");
-    try { res = await fetch("/api/check" + (q.toString() ? "?" + q : ""), { cache: "no-store", signal: ctl.signal }); }
+    try { res = await checkFetch("/api/check" + (q.toString() ? "?" + q : ""), { cache: "no-store", signal: ctl.signal }); }
     catch (e) { if (ctl === RUN) fail("err_net"); return; }
     finally { clearTimeout(slow); }
     if (!res.ok) {
       let j = {}; try { j = await res.json(); } catch (e) {}
-      if (ctl === RUN) fail({ bad_ip: "err_bad_ip", private: "err_private", rate: "err_rate" }[j.error] || "err_net");
+      if (ctl === RUN) fail({ bad_ip: "err_bad_ip", private: "err_private", rate: "err_rate", no_token: "err_auth", bad_token: "err_auth", turnstile: "err_human" }[j.error] || "err_net");
       return;
     }
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -990,7 +1011,16 @@ import { pageAuth } from "./auth.mjs";
   // a Worker without a key (404) has no card at all: the card drawn at the start of the check goes away
   const cfKey = () => { cfKeyDead = !CFK; cfShow(); };
   if (!EMBED && !SHARE_CODE) getJ("/api/turnstile", 4000)
-    .then(j => { if (j && j.sitekey) CFK = j.sitekey; cfKey(); }).catch(cfKey);
+    .then(j => {
+      if (j && j.sitekey) {
+        CFK = j.sitekey;
+        // the same site key serves the card's test and the silent token a third-party check needs
+        TS = humanCheck({ sitekey: CFK, loadScript: loadTurnstile, action: "ipqs" });
+        TS.warm().then(tok => { if (tok) TSTOK = tok; });
+      }
+      tsResolve(TS); cfKey();
+    }).catch(() => { tsResolve(null); cfKey(); });
+  else tsResolve(null);
   const CF_LV = { pass: "ok", click: "warn", fail: "bad" };
   // state: idle | run | ask | err | pass | click | fail. Until the answer the card keeps its question, icon and colour
   // (only the line under it and the button change), so the one big change on the card is the answer itself

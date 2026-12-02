@@ -6,6 +6,7 @@ const targets = authTargets({
   seg: "https://seg.example:8444",
   dns: "https://api.dns.example:2053",
   anchors: ["https://probe.example/conn", "https://probe2.example/conn"],
+  api: true, origin: "https://ipqs.example",
 });
 const url = "https://seg.example:8444/v1/seg?ip=1.2.3.4";
 
@@ -59,6 +60,15 @@ test("a second 401 is not retried again", async () => {
   assert.equal(r.status, 401);
   assert.equal(c.refreshed, 1);
   assert.equal(c.seen.length, 2);
+});
+
+test("this page's own /api/check carries the token; another site's does not", () => {
+  // a third-party lookup asks for the page token when the deployment sets MS_AUTH_SECRET
+  assert.equal(needsAuth("/api/check?ip=8.8.8.8", targets), true);
+  assert.equal(needsAuth("https://ipqs.example/api/check?ip=8.8.8.8", targets), true);
+  assert.equal(needsAuth("https://evil.example/api/check?ip=8.8.8.8", targets), false);
+  assert.equal(needsAuth("//evil.example/api/check", targets), false);
+  assert.equal(needsAuth("/api/resolve?host=x", targets), false, "resolve is not gated");
 });
 
 test("a non-endpoint URL never gets the token or a retry", async () => {

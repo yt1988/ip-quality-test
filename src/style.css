@@ -504,3 +504,7 @@ html[data-embed] { scrollbar-gutter: auto; overflow-x: hidden; }
   .hero h1 { font-size: 26px; }
   .v-d { font-size: 12px; line-height: 1.45; min-height: 7.3em; }
 }
+
+/* The silent Turnstile widget a third-party lookup needs (src/human.mjs): the box is empty unless Cloudflare asks
+   for a tick, so it sits out of the way rather than in the page. */
+.tsbox { position: fixed; right: 12px; bottom: 12px; z-index: 70; }

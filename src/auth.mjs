@@ -1,10 +1,11 @@
 // The page's short-lived endpoint token (docs/tool-contract.md "端点鉴权"): the shell writes it into
-// <meta name="ms-auth">, and the page sends it to the deployment's own measurement endpoints only. A 401 means the
-// five-minute token has aged out while the tab sat open: ask /_ms/token once, use the new one for one retry, then
-// leave the answer unavailable. No meta at all means this is a self-hosted copy with no such endpoints.
+// <meta name="ms-auth">, and the page sends it to the deployment's own endpoints only. A 401 means the five-minute
+// token has aged out while the tab sat open: ask /_ms/token once, use the new one for one retry, then leave the answer
+// unavailable. No meta at all means this is a self-hosted copy with no such endpoints.
 
-// Which URLs carry the token: the seg service, the DNS API and its random-name zone, and the two anchors.
-export function authTargets({ seg = "", dns = "", anchors = [] } = {}) {
+// Which URLs carry the token: the seg service, the DNS API and its random-name zone, the two anchors, and this
+// deployment's own /api/check (a lookup of another address asks for it when the deployment configures MS_AUTH_SECRET).
+export function authTargets({ seg = "", dns = "", anchors = [], api = false, origin = "" } = {}) {
   const hosts = new Set();
   const add = u => {
     try { const x = new URL(u); if (x.host) hosts.add(x.host); } catch (e) {}
@@ -14,13 +15,18 @@ export function authTargets({ seg = "", dns = "", anchors = [] } = {}) {
   for (const a of anchors) if (a) add(a);
   let zone = "", port = "";
   try { const x = new URL(dns); zone = x.hostname.replace(/^api\./, ""); port = x.port; } catch (e) {}
-  return { hosts, zone, port };
+  return { hosts, zone, port, api: !!api, origin };
 }
 
 export function needsAuth(url, targets) {
   if (!targets) return false;
   try {
     const x = new URL(url, "https://placeholder.invalid");
+    // this page's own endpoint only: a relative path or this origin, never another site's /api/check
+    if (targets.api && x.pathname === "/api/check") {
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith("//")) return true;
+      if (targets.origin && x.origin === targets.origin) return true;
+    }
     if (targets.hosts.has(x.host)) return true;
     // the DNS random names are <token>-a.<zone>:<port>, a different host from the result API
     return !!targets.zone && x.hostname.endsWith("." + targets.zone) && (!targets.port || x.port === targets.port);
@@ -44,7 +50,7 @@ export async function authFetch(url, init = {}, { token = () => "", refresh = as
 
 // The browser side: read <meta name="ms-auth">, send it, and on a 401 ask /_ms/token once and write the new value
 // back into the meta. Used by the main page and the batch page.
-export function pageAuth({ seg = "", dns = "", anchors = [] } = {}) {
+export function pageAuth({ seg = "", dns = "", anchors = [], api = true } = {}) {
   const doc = globalThis.document;
   let meta = doc && doc.querySelector ? doc.querySelector('meta[name="ms-auth"]') : null;
   const token = () => (meta && meta.getAttribute("content")) || "";
@@ -56,7 +62,7 @@ export function pageAuth({ seg = "", dns = "", anchors = [] } = {}) {
     }
     if (meta) meta.setAttribute("content", t);
   };
-  const targets = authTargets({ seg, dns, anchors });
+  const targets = authTargets({ seg, dns, anchors, api, origin: (globalThis.location && globalThis.location.origin) || "" });
   let wait = null;
   const refresh = () => {
     if (!wait) {

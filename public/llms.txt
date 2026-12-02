@@ -9,8 +9,12 @@
 - Page: https://ipqs.1ms.dog/ (also /zh-cn/, /zh-tw/, /ja/, /ko/, /es/, /fr/, /de/, /pt/, /ru/)
 - Any address or hostname: https://ipqs.1ms.dog/?ip=8.8.8.8
 - Up to 20 addresses at once, as one table: https://ipqs.1ms.dog/batch/
-- API (NDJSON stream, one line per source, then the score; add &format=json for one document): https://ipqs.1ms.dog/api/check?ip=8.8.8.8
-- OpenAPI: https://ipqs.1ms.dog/openapi.json
+- API (this project, self-hosted: NDJSON stream, one line per source, then the score; add &format=json for one
+  document): /api/check?ip=8.8.8.8 — a check of your own address (no ip) needs no key or token; on a deployment that
+  configures them, a third-party lookup needs the page token and a Turnstile token.
+- OpenAPI: /openapi.json
 - Source code: https://github.com/yt1988/ip-quality-test
+- This 1ms.dog instance is a demo, not a public API service: rate-limited, Turnstile-checked on third-party lookups,
+  may refuse automated clients, and promises no availability or quota.
 
 - More 1ms.dog tools: https://1ms.dog/

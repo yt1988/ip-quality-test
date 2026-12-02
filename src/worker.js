@@ -4,6 +4,13 @@
 //   GET /api/check?format=json  the same answers and score as one JSON document (instead of the NDJSON stream)
 // by asking every source in src/sources.mjs and the DNS blocklists at once, streaming each answer as it arrives, then
 // scoring them all (src/score.mjs), and
+//
+// A check of an address that isn't the caller's own is the expensive kind, and the sources are free services: when the
+// deployment configures them, it asks for the shell's page token (Authorization: Bearer v1…, scope ipqs) and a
+// Cloudflare Turnstile token (X-Turnstile-Token) BEFORE any source is asked. A check of the caller's own address is
+// free of both. Both checks are off until MS_AUTH_SECRET / TURNSTILE_SITEKEY+TURNSTILE_SECRET are set, which is the
+// self-hosted default. Each request also writes one Analytics Engine point (country, ASN, user-agent class, referer
+// domain, cache hit, status, third-party or not), never the address.
 //   GET /api/resolve?host=<name>  the first public address a hostname resolves to (Cloudflare's DoH)
 //   GET [/<lang>]/r/<code>    a shared result (src/share.mjs): the language page with the grade in its link preview
 //   GET  /api/turnstile       the Turnstile site key for the page's human-check test
@@ -27,6 +34,91 @@ const rateHeaders = env => env.LIMIT ? { "X-RateLimit-Limit": String(RATE_LIMIT)
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra },
 });
+
+/* ---------- the gate on third-party checks: the page token, then Cloudflare's human check ---------- */
+// The shell signs v1.<exp>.<nonce>.<scope>.<hmac> (docs/tool-contract.md "端点鉴权"): the HMAC-SHA256 covers
+// "v1|exp|nonce|scope" and the base64url signature; the scope is a comma list of capabilities, and this tool is "ipqs".
+// A token is bound to the visitor by its short life, not by an address field. Exported for the tests.
+const b64url = s => {
+  const t = String(s).replace(/-/g, "+").replace(/_/g, "/"), pad = t + "=".repeat((4 - t.length % 4) % 4);
+  try { return Uint8Array.from(atob(pad), c => c.charCodeAt(0)); } catch (e) { return null; }
+};
+export async function tokenOK(tok, secret, scope = "ipqs", now = Date.now() / 1000) {
+  const p = String(tok || "").split(".");
+  if (p.length !== 5 || p[0] !== "v1" || !p[2] || !p[3]) return false;
+  const exp = Number(p[1]);
+  if (!Number.isFinite(exp) || exp <= now) return false;
+  const sig = /^[0-9a-f]{64}$/i.test(p[4]) ? Uint8Array.from(p[4].match(/../g), h => parseInt(h, 16)) : b64url(p[4]);
+  if (!sig || sig.length !== 32) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  if (!await crypto.subtle.verify("HMAC", key, sig, enc.encode(`v1|${p[1]}|${p[2]}|${p[3]}`))) return false;
+  return p[3].split(",").some(s => { s = s.trim(); return s === "*" || s === scope; });
+}
+
+// Turnstile, verified once per token and kept for the token's five minutes: the page reuses one token for several
+// third-party checks (the batch page for up to 20), and a token is single-use at Cloudflare. The cache key is a digest
+// of token and address, so a token copied to another connection is not accepted and no address is stored in the clear.
+async function digest(s) {
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+  return [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function humanOK(request, env, ctx) {
+  const tok = (request.headers.get("X-Turnstile-Token") || "").trim();
+  if (!tok || tok.length > 4096) return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "";
+  const key = new Request("https://ipqs.cache/ts/" + await digest(tok + "|" + ip));
+  if (await caches.default.match(key).catch(() => null)) return true;
+  const body = new FormData();
+  body.set("secret", env.TURNSTILE_SECRET); body.set("response", tok);
+  if (ip) body.set("remoteip", ip);
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const j = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!j || j.success !== true) return false;
+  ctx.waitUntil(caches.default.put(key, new Response("1", { headers: { "Cache-Control": "public, max-age=300" } })).catch(() => {}));
+  return true;
+}
+
+// null when a third-party check may go ahead; the 401/403 otherwise. Called before the cache lookup, the rate limit and
+// every source, so a refused request costs nothing. Both checks are off when the deployment has no such configuration.
+export async function thirdPartyGate(request, env, ctx) {
+  if (env.MS_AUTH_SECRET) {
+    const m = /^Bearer\s+(.+)$/i.exec((request.headers.get("Authorization") || "").trim());
+    const tok = m ? m[1].trim() : "";
+    const www = { "WWW-Authenticate": 'Bearer scope="ipqs"', "Access-Control-Allow-Origin": "*" };
+    if (!tok) return json({ error: "no_token", message: "Checking another address on this deployment needs the page's token (Authorization: Bearer …). Checking your own address does not." }, 401, www);
+    if (!await tokenOK(tok, env.MS_AUTH_SECRET)) return json({ error: "bad_token", message: "The page token is missing, expired or for another tool; reload the page." }, 401, www);
+  }
+  if (env.TURNSTILE_SITEKEY && env.TURNSTILE_SECRET) {
+    if (!await humanOK(request, env, ctx)) return json({ error: "turnstile", message: "Checking another address needs a Cloudflare Turnstile token (X-Turnstile-Token); the page gets one itself, scripts can render a widget with the site key from /api/turnstile." }, 403, { "Access-Control-Allow-Origin": "*" });
+  }
+  return null;
+}
+
+/* ---------- what the deployment sees, for its own measurements: never the address ---------- */
+// One Analytics Engine point per /api/check: country, ASN, user-agent class (browser / script / unknown), referer
+// domain, status, cache hit and third-party or not. The user-agent string itself and the address are not written.
+export function uaClass(ua) {
+  if (!ua) return "unknown";
+  if (/headless/i.test(ua)) return "script";
+  if (/mozilla\/5\.0 \(/i.test(ua) && /\b(chrome|firefox|safari|edg|opr|version)\//i.test(ua)) return "browser";
+  if (/^(curl|wget|python|node|deno|bun|go-http-client|undici|java|libwww|httpie|powershell|axios|okhttp|postman|scrapy|aiohttp|httpx|ruby|perl|php)/i.test(ua) || /\b(bot|spider|crawl|scan)/i.test(ua)) return "script";
+  return "unknown";
+}
+function refererHost(h) {
+  try { const u = new URL(h); return u.hostname.toLowerCase().slice(0, 96); } catch (e) { return ""; }
+}
+function logCheck(env, request, rec) {
+  if (!env.AE) return;
+  const cf = request.cf || {};
+  try {
+    env.AE.writeDataPoint({
+      indexes: [String(cf.country || ""), cf.asn ? "AS" + cf.asn : "", uaClass(request.headers.get("User-Agent") || ""),
+        refererHost(request.headers.get("Referer") || ""), String(rec.status || 200)],
+      doubles: [rec.third ? 1 : 0, rec.cached ? 1 : 0],
+    });
+  } catch (e) {}
+}
 
 // The Tor Project's exit list, kept per isolate for an hour (and in Cloudflare's cache between isolates)
 let TOR = { at: 0, set: null };
@@ -153,7 +245,7 @@ async function collect({ request, env, ctx, ip, self, v, hit, skip, send }) {
   return { sources, dnsbl: raw.dnsbl, at: raw.at, cached, result, seg };
 }
 
-async function check(request, env, ctx) {
+async function check(request, env, ctx, rec = {}) {
   const url = new URL(request.url);
   const me = canon(request.headers.get("CF-Connecting-IP") || "");
   const asked = (url.searchParams.get("ip") || "").trim();
@@ -161,11 +253,19 @@ async function check(request, env, ctx) {
   if (!ip) return json({ error: "bad_ip" }, 400);
   if (!isPublic(ip)) return json({ error: "private", ip }, 400);
   const self = ip === me, v = family(ip);
+  // another address is a third-party check: the expensive kind, and gated before anything is cached or asked
+  const third = !self;
+  rec.third = third;
+  if (third) {
+    const no = await thirdPartyGate(request, env, ctx);
+    if (no) return no;
+  }
   // ?fresh=1 skips the cached answer: the page's own "check fresh" button, for when the visitor wants a new reading
   const fresh = url.searchParams.get("fresh") === "1";
 
   const cache = caches.default, key = new Request(`https://ipqs.cache/${CACHE_VER}/${ip}`);
   const hit = fresh ? null : await cache.match(key);
+  rec.cached = !!hit;
   // a fresh lookup spends the sources' free quotas: limited per visitor when the binding exists
   if (!hit && env.LIMIT && me) {
     const { success } = await env.LIMIT.limit({ key: me });
@@ -282,10 +382,10 @@ const API_VERSION = "1.0";
 function apiIndex() {
   return {
     name: "1ms.dog IP quality check", version: API_VERSION, openapi: "/openapi.json",
-    about: "Every answer is public and needs no key. A fresh check is limited per visitor address per minute; a cached answer (six hours) does not count.",
+    about: "Your own address needs no key, token or human check. Checking another address needs the page token (Authorization: Bearer v1…) and a Turnstile token (X-Turnstile-Token) on a deployment that configures them; the page does both itself. A fresh check is limited per visitor address per minute; a cached answer (six hours) does not count.",
     endpoints: [
       { method: "GET", path: "/api/check", format: "application/x-ndjson", params: ["ip", "fresh"],
-        about: "One address, every source, streamed as it answers, then scored. No ip: the caller's own address." },
+        about: "One address, every source, streamed as it answers, then scored. No ip: the caller's own address. Another address on a configured deployment: the page token and the Turnstile token in the headers." },
       { method: "GET", path: "/api/check", format: "application/json", params: ["ip", "fresh", "format=json"],
         about: "The same answers and score as one document, after every source has answered." },
       { method: "GET", path: "/api/resolve", format: "application/json", params: ["host"], about: "The first public address a hostname resolves to." },
@@ -300,16 +400,20 @@ const noteSchema = { type: "object", properties: { lv: { enum: ["good", "info", 
 const OPENAPI = {
   openapi: "3.1.0",
   info: { title: "1ms.dog IP quality check", version: API_VERSION, description: apiIndex().about },
-  servers: [{ url: "https://ipqs.1ms.dog" }],
+  servers: [{ url: "/", description: "This deployment. The 1ms.dog instance is a demo: rate-limited, challenging third-party lookups, and may refuse automated clients." }],
   paths: {
     "/api/check": {
       get: {
         summary: "Check one address",
         parameters: [ipParam, { name: "fresh", in: "query", schema: { enum: ["1"] }, description: "Skip the six-hour cache." },
-          { name: "format", in: "query", schema: { enum: ["json"] }, description: "Return one JSON document instead of the NDJSON stream." }],
+          { name: "format", in: "query", schema: { enum: ["json"] }, description: "Return one JSON document instead of the NDJSON stream." },
+          { name: "Authorization", in: "header", schema: { type: "string" }, description: "Bearer v1.<exp>.<nonce>.<scope>.<hmac>; needed for another address on a deployment with MS_AUTH_SECRET, scope ipqs." },
+          { name: "X-Turnstile-Token", in: "header", schema: { type: "string" }, description: "A Turnstile token; needed for another address on a deployment with TURNSTILE_SITEKEY and TURNSTILE_SECRET." }],
         responses: {
           200: { description: "The stream (start, src and bl lines, then done) or the JSON document", content: { "application/json": { schema: { $ref: "#/components/schemas/Result" } } } },
           400: { description: "bad_ip or private", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          401: { description: "no_token or bad_token: another address on a deployment with MS_AUTH_SECRET, without a valid page token", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          403: { description: "turnstile: another address on a deployment with Turnstile, without a valid token", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           429: { description: "Too many fresh checks from this address in a minute; X-RateLimit-Limit and X-RateLimit-Window say the policy, Retry-After when to try again", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           500: { description: "internal", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
         },
@@ -327,7 +431,7 @@ const OPENAPI = {
   },
   components: {
     schemas: {
-      Error: { type: "object", properties: { error: { type: "string", enum: ["bad_ip", "private", "rate", "internal", "not_found", "bad_host", "no_host", "method", "bad_token"] } } },
+      Error: { type: "object", properties: { error: { type: "string", enum: ["bad_ip", "private", "rate", "internal", "not_found", "bad_host", "no_host", "method", "bad_token", "no_token", "turnstile"] }, message: { type: "string", description: "A sentence for a person; the error code is what scripts should read." } } },
       Result: { type: "object", properties: {
         ip: { type: "string" }, version: { type: "integer", enum: [4, 6] }, self: { type: "boolean" },
         at: { type: "string", format: "date-time" }, cached: { type: "boolean" },
@@ -359,9 +463,19 @@ export default {
       return r;
     }
     if (url.pathname === "/api/check") {
-      if (request.method !== "GET") return json({ error: "method" }, 405, { Allow: "GET" });
-      try { return await check(request, env, ctx); }
-      catch (e) { return json({ error: "internal" }, 500); }
+      // a cross-origin script that sends the token or the human-check header preflights first
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: {
+        "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET",
+        "Access-Control-Allow-Headers": "Authorization, X-Turnstile-Token", "Access-Control-Max-Age": "86400",
+      } });
+      if (request.method !== "GET") return json({ error: "method" }, 405, { Allow: "GET, OPTIONS" });
+      const rec = { status: 200, third: false, cached: false };
+      let res;
+      try { res = await check(request, env, ctx, rec); }
+      catch (e) { res = json({ error: "internal" }, 500); }
+      rec.status = res.status;
+      logCheck(env, request, rec);
+      return res;
     }
     if (url.pathname === "/api/turnstile") {
       try { return await turnstile(request, env); }

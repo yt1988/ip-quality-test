@@ -19,6 +19,12 @@ binding = "ASSETS"
 # The page's measurement endpoints (`ms-anchors`, `ms-egress`) are injected by the shell's Worker at the edge
 # (docs/tool-contract.md §2), not by this one; this file and the built CSP carry no probe hosts.
 #
+# What /api/check sees, for the deployment's own measurements: country, ASN, user-agent class, referer domain, cache
+# hit, status and third-party or not. Never the address. Query the dataset with SQL over the `ipqs_checks` names.
+[[analytics_engine_datasets]]
+binding = "AE"
+dataset = "ipqs_checks"
+
 # Fresh lookups per visitor address and minute (cached answers don't count). Remove the block to turn the limit off.
 [[ratelimits]]
 name = "LIMIT"
@@ -30,3 +36,7 @@ simple = { limit = 20, period = 60 }
 #   PROXYCHECK_KEY  IPAPI_IS_KEY  IP2LOCATION_KEY  IPINFO_TOKEN   (raise those sources' free quotas or add fields)
 # Cloudflare's human check on the page (a Turnstile widget, managed mode): set both, or the test stays hidden:
 #   TURNSTILE_SITEKEY  TURNSTILE_SECRET
+# With them set, a lookup of someone else's address also needs a Turnstile token (the page gets one itself); with
+# MS_AUTH_SECRET set to the shell's signing secret, it first needs the page token (scope "ipqs"). Neither gates a
+# lookup of the caller's own address. Unset both for the open, self-hosted API.
+#   MS_AUTH_SECRET
