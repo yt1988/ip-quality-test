@@ -100,7 +100,9 @@ h2 { font-size: 15px; font-weight: 700; }
 .kv b { font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
 .kv b .m { font-weight: 400; font-size: 12.5px; }
 .ipv { font-family: var(--f-num); }
-.kv.masked .ipv, .exits.masked b { filter: blur(6px); }
+.kv.masked .ipv, .kv.masked .host, .exits.masked b { filter: blur(6px); }
+/* the reverse DNS name and the /24 card's picked neighbour often spell out the address, so they hide with it */
+#srcs.masked .pr[data-s="ptr"] .num, .segs.masked .sg-info .nm { filter: blur(6px); }
 
 /* the visitor's exits: one line each, the checked one marked; click to check another */
 .exits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

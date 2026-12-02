@@ -104,7 +104,12 @@ import { pageAuth } from "./auth.mjs";
 
   /* ---------- hide the address (for screenshots) ---------- */
   const eye = $("#eye"), masked = () => store.get(K.mask) === "1";
-  const applyMask = () => { $("#facts").classList.toggle("masked", masked()); $("#exList").classList.toggle("masked", masked()); $("#sgt").classList.toggle("masked", masked()); eye.textContent = t(masked() ? "show" : "hide"); };
+  // the reverse DNS name often carries the address itself (h-69-3-236-5.…, ec2-3-115-99-91.…): it is masked wherever
+  // it shows — the facts, the Reverse DNS source row, the /24 card's picked neighbour — not just the address fields
+  const applyMask = () => {
+    for (const id of ["#facts", "#exList", "#sgt", "#srcs"]) { const e = $(id); if (e) e.classList.toggle("masked", masked()); }
+    eye.textContent = t(masked() ? "show" : "hide");
+  };
   eye.onclick = () => { store.set(K.mask, masked() ? "0" : "1"); applyMask(); };
   applyMask();
 
@@ -182,8 +187,10 @@ import { pageAuth } from "./auth.mjs";
   function fillSource(m) {
     if (!m.ok) { prSet(m.id, "fail", `<span class="m">${esc(t("src_fail"))}</span>`, "", "", m.err || ""); return; }
     prSet(m.id, "", answerOf(m.id, m.d), riskCell(m.d.risk), m.ms != null ? m.ms + " ms" : "", detail(m, m.d));
-    const a = PR[m.id] && PR[m.id].querySelector(".pn");
-    if (a && m.site && !a.querySelector("a")) a.innerHTML = `<a href="${esc(m.site)}" target="_blank" rel="noopener noreferrer">${esc(a.textContent)}</a>`;
+    // the row's link follows the address being checked: a second check in the same page must not keep the old href
+    const a = PR[m.id] && PR[m.id].querySelector(".pn"), link = a && a.querySelector("a");
+    if (link && m.site) link.href = m.site;
+    else if (a && m.site) a.innerHTML = `<a href="${esc(m.site)}" target="_blank" rel="noopener noreferrer">${esc(a.textContent)}</a>`;
   }
 
   /* ---------- the check ---------- */
@@ -425,7 +432,8 @@ import { pageAuth } from "./auth.mjs";
   }
   function paintFacts(r) {
     const s = r.summary;
-    const fb = $$("#facts b"), set = (i, h) => { fb[i].className = i ? "" : "ipv"; fb[i].innerHTML = h; };
+    // the address and the reverse DNS name are what "hide" blurs (style.css), so their cells keep their class
+    const CLS = ["ipv", "", "", "host", ""], fb = $$("#facts b"), set = (i, h) => { fb[i].className = CLS[i] || ""; fb[i].innerHTML = h; };
     // the databases can put the address in different cities: show the two most agreed on, the rest on hover
     const cs = s.cities || [];
     const shown = cs.length > 1 ? [s.city, ...cs.filter(c => c.city !== s.city).map(c => c.city)].filter(Boolean) : [s.city];

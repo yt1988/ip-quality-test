@@ -98,12 +98,14 @@ async function runSource(s, ip, ctx) {
   }
 }
 
-// Why a source is skipped for this address: needs secrets this deployment lacks, IPv4 only, or the visitor's own address only
-function skipOf(s, ip, self, env) {
+// Why a source is skipped for this address: needs secrets this deployment lacks, IPv4 only, or the visitor's own address only.
+// The IPv4 check comes before "asked by the page": a browser-only source that refuses IPv6 (SANS ISC) must be skipped as
+// IPv4-only, or the page asks it on an IPv6 address and shows its error.
+export function skipOf(s, ip, self, env) {
   if (s.id === "lists" && !env.SEG_URL) return "off";
   if (!enabled(s, env)) return "key";
-  if (s.browser === "only" && !(s.opt || []).some(k => env[k])) return "browser";   // asked by the page itself
   if (family(ip) === 6 && s.v6 === false) return "v4";
+  if (s.browser === "only" && !(s.opt || []).some(k => env[k])) return "browser";   // asked by the page itself
   if (s.own && !self) return "own";
   return null;
 }

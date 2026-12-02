@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { LANGS, FINDS, GROUPS } from "../scripts/build.mjs";
 import { SOURCES, DNSBL } from "../src/sources.mjs";
+import { skipOf } from "../src/worker.js";
 
 const page = slug => readFile(new URL(`../public/${slug ? slug + "/" : ""}index.html`, import.meta.url), "utf8");
 
@@ -66,6 +67,16 @@ test("source ids are unique and every source links somewhere", () => {
   const ids = [...SOURCES, ...DNSBL].map(s => s.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const s of SOURCES) assert.match(s.site("1.2.3.4"), /^https:\/\//, s.id);
+});
+
+test("a source that refuses IPv6 is skipped as IPv4-only, never asked by the page on IPv6", () => {
+  // SANS ISC is asked by the page itself and its API refuses IPv6: skipped as "browser", the page asked it anyway and
+  // showed an error on every IPv6 check (found in the 2026-12-02 review)
+  const isc = SOURCES.find(s => s.id === "isc");
+  assert.equal(skipOf(isc, "2606:4700:4700::1111", false, {}), "v4");
+  assert.equal(skipOf(isc, "3.115.99.91", false, {}), "browser");
+  for (const s of SOURCES.filter(s => s.v6 === false && !s.key && s.id !== "lists"))
+    assert.equal(skipOf(s, "2606:4700:4700::1111", false, {}), "v4", s.id);
 });
 
 test("every host the page asks itself is allowed by connect-src", async () => {
