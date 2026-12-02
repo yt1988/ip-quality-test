@@ -381,7 +381,7 @@ async function turnstile(request, env) {
 const API_VERSION = "1.0";
 function apiIndex() {
   return {
-    name: "1ms.dog IP quality check", version: API_VERSION, openapi: "/openapi.json",
+    name: "IPQS IP quality check", version: API_VERSION, openapi: "/openapi.json",
     about: "Your own address needs no key, token or human check. Checking another address needs the page token (Authorization: Bearer v1…) and a Turnstile token (X-Turnstile-Token) on a deployment that configures them; the page does both itself. A fresh check is limited per visitor address per minute; a cached answer (six hours) does not count.",
     endpoints: [
       { method: "GET", path: "/api/check", format: "application/x-ndjson", params: ["ip", "fresh"],
@@ -399,7 +399,7 @@ const ipParam = { name: "ip", in: "query", required: false, schema: { type: "str
 const noteSchema = { type: "object", properties: { lv: { enum: ["good", "info", "warn", "bad"] }, k: { type: "string", description: "i18n key" }, p: { type: "object" } } };
 const OPENAPI = {
   openapi: "3.1.0",
-  info: { title: "1ms.dog IP quality check", version: API_VERSION, description: apiIndex().about },
+  info: { title: "IPQS IP quality check", version: API_VERSION, description: apiIndex().about },
   servers: [{ url: "/", description: "This deployment. The 1ms.dog instance is a demo: rate-limited, challenging third-party lookups, and may refuse automated clients." }],
   paths: {
     "/api/check": {
