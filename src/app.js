@@ -134,7 +134,8 @@ import { humanCheck } from "./human.mjs";
       if (j.error === "turnstile") {
         const h = TS || await Promise.race([TSP, new Promise(r => setTimeout(() => r(null), 2500))]);
         if (h) {
-          const tok = await h.get().catch(() => "");
+          // a widget that cannot run (blocked, or a challenge nobody answers) must not hold the check open
+          const tok = await Promise.race([h.get().catch(() => ""), new Promise(r => setTimeout(() => r(""), 8000))]);
           if (tok) { TSTOK = tok; res = await send(tok); }
         }
       }

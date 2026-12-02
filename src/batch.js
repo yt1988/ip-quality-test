@@ -172,7 +172,8 @@ import { endpoints } from "./egress.js";
       if (res.status === 403) {
         let j = {}; try { j = await res.clone().json(); } catch (e) {}
         if (j.error === "turnstile" && TS) {
-          const tok = await TS.get().catch(() => "");
+          // a widget that cannot run must not hold the row open
+          const tok = await Promise.race([TS.get().catch(() => ""), new Promise(r => setTimeout(() => r(""), 8000))]);
           if (tok) { TSTOK = tok; res = await send(tok); }
         }
       }
