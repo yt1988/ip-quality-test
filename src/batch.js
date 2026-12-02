@@ -35,11 +35,16 @@ import { endpoints } from "./egress.js";
     tsDenied = true; tsPrompt = null; tsBox.hidden = true;
     document.documentElement.style.overflow = "";
   }
+  const showGate = () => {
+    if (!tsPrompt) return;
+    tsBox.hidden = false;
+    document.documentElement.style.overflow = "hidden";
+  };
   function askHuman() {
     if (tsPrompt) return tsPrompt;
-    if (!TSG) TSG = humanCheck({ sitekey: TSKEY, loadScript: loadTurnstile, action: "ipqs", mount: () => $("#tsW") });
-    tsBox.hidden = false; document.documentElement.style.overflow = "hidden";
-    const shut = tok => { tsPrompt = null; tsBox.hidden = true; document.documentElement.style.overflow = ""; return tok; };
+    if (!TSG) TSG = humanCheck({ sitekey: TSKEY, loadScript: loadTurnstile, action: "ipqs", mount: () => $("#tsW"), onInteractive: showGate });
+    const fallback = setTimeout(showGate, 2500);
+    const shut = tok => { clearTimeout(fallback); tsPrompt = null; tsBox.hidden = true; document.documentElement.style.overflow = ""; return tok; };
     tsPrompt = TSG.get().then(shut, () => shut(""));
     return tsPrompt;
   }
@@ -220,7 +225,8 @@ import { endpoints } from "./egress.js";
   async function check(ip, me) {
     for (let tries = 0; tries < 4; tries++) {
       while (Date.now() < pauseUntil) { if (me !== run) return null; await sleep(500); }
-      const send = tok => AUTH.load("/api/check?ip=" + encodeURIComponent(ip), { credentials: "omit", signal: AbortSignal.timeout(30000), headers: tok ? { "X-Turnstile-Token": tok } : {} });
+      // same-origin, so the clearance cookie a passed human check leaves rides along and the batch does not ask again
+      const send = tok => AUTH.load("/api/check?ip=" + encodeURIComponent(ip), { credentials: "same-origin", signal: AbortSignal.timeout(30000), headers: tok ? { "X-Turnstile-Token": tok } : {} });
       let res = await send(TSTOK);
       if (res.status === 403) {
         let j = {}; try { j = await res.clone().json(); } catch (e) {}

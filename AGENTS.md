@@ -66,8 +66,10 @@ stability, and its figures are no promise about another deployment. So:
 
 - A check of the caller's own address is the free one and stays so; a lookup of another address can be gated. With
   `MS_AUTH_SECRET` set the Worker wants the shell's page token (`Authorization: Bearer v1…`, scope `ipqs`), and with
-  Turnstile configured it wants `X-Turnstile-Token`; both are checked before the cache and any source. A self-hosted
-  copy sets neither and stays open. Test both refusals with `curl` after a deploy that sets them.
+  Turnstile configured it wants `X-Turnstile-Token`; both are checked before the cache and any source. A pass also
+  leaves the signed `ipqs_h` cookie (30 minutes, bound to the caller's address), and the page's `X-MS-Exits` list of
+  its own exits skips only the Turnstile half: it is client-asserted and is a convenience, not authentication. A
+  self-hosted copy sets neither secret and stays open. Test both refusals with `curl` after a deploy that sets them.
 - Don't add origin/Referer/`Sec-Fetch-Site` checks to these endpoints as a cost-control measure: they break documented
   `curl` use and self-hosting, and a client that spoofs a User-Agent spoofs those headers too.
 - Control cost at the edge (WAF rules, rate limits) or by a documented quota or gate, and say so in the README when the

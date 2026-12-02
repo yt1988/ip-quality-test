@@ -460,5 +460,20 @@ still useless from another address. A failure is 403 `turnstile`. Either secret 
 which is the self-hosted default. A page token lasts five minutes and is bound to nothing but that short life; the page
 renews it once from `/_ms/token` on a 401 and retries once, and the Turnstile token the same way on a 403.
 
+The first version asked on every reload and every switch among the visitor's own exits, which the owner reported on
+2026-12-02: the page's exit list is discovered by its own probes, so the Worker sees each exit as a third-party address
+although it is the same visitor. Two changes followed. A passed human check now leaves a signed cookie, `ipqs_h`, for
+thirty minutes, bound to `CF-Connecting-IP` and slid forward on every allowed check: a reload or the next lookup needs
+no new token. It is signed with `TURNSTILE_SECRET` under the message `ipqs-h|<address>|<exp>`, not with the page
+token's format, so neither secret output can be replayed as the other. The page also sends `X-MS-Exits`, the public
+addresses its probes have seen it arrive from (at most eight, held in `sessionStorage` so a reload knows them before
+the probes finish), and a check of one of those skips the Turnstile half of the gate; the page token still applies and
+the address is still checked in full. That header is client-asserted, so it is a convenience for the page, not a
+security boundary; it is left out of CORS `Access-Control-Allow-Headers` so a cross-origin browser script cannot set
+it, though a server-side script can. The gate's purpose is cost control on the demo, and the edge's WAF and rate
+limits remain the place to enforce more. A claim deliberately does not issue the clearance cookie, so it covers the
+visitor's exits and nothing else. The page's modal now waits for Turnstile's `before-interactive-callback` (with a 2.5
+second fallback), so a silent pass never flashes a dimmed page, and a token that arrives late is retried before asking.
+
 The deployment's own measurement is an Analytics Engine dataset, `ipqs_checks`: country, ASN, user-agent class,
 referer domain, cache hit, status and third-party or not. The user-agent string and the address are not written.

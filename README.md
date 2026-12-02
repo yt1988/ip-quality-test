@@ -103,6 +103,12 @@ token in `X-Turnstile-Token`. The page gets both itself; a script has to. Both a
 before any source is asked, so a refused request costs nothing. A 401 is `no_token` or `bad_token`, a 403 is
 `turnstile`, each with a sentence in `message`; the self-hosted default configures neither and stays open.
 
+A passed human check leaves a signed `ipqs_h` cookie for thirty minutes, bound to the caller's address and slid forward
+while it is used: a reload or the next lookup of someone else's address needs no new Turnstile token. The page also
+names the visitor's own exit addresses in `X-MS-Exits` (at most eight public addresses), and a check of one of them
+skips the Turnstile requirement, though not the page token; that header is a convenience for the page, not
+authentication, because anyone can send it. Neither applies to a deployment without Turnstile.
+
 The streamed answer is NDJSON: a `start` line listing the rows, one `src` line per source and one `bl` line per blocklist as they answer, then a `done` line with `score`, `grade`, `parts`, `notes`, `uses` and `summary`. `?format=json` waits for every source and returns `{ip, version, self, at, cached, rate_limit, score, grade, parts, notes, uses, confidence, summary, sources, dnsbl, elsewhere}` (CORS open); notes and deductions carry an i18n key and parameters, not a sentence. Answers are cached for six hours per address. Fresh lookups are limited to 20 a minute per visitor: `X-RateLimit-Limit` and `X-RateLimit-Window` say the policy on every answer, `rate_limit` repeats it in the JSON, and a 429 carries `Retry-After` with `{error: "rate"}` (a cached answer doesn't count).
 
 ```bash

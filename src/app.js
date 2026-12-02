@@ -128,20 +128,27 @@ import { humanCheck } from "./human.mjs";
   // silent widget runs off-screen and its token is taken as the page loads; when Cloudflare wants a tick, the check
   // asks in a modal instead — page dimmed, widget alone in the card — so no challenge is left in a corner of the page.
   // TSP settles once the site key is known, so a check that starts first can wait for it.
-  let TS = null, TSTOK = "", TSG = null, tsPrompt = null, tsResolve;
+  let TS = null, TSTOK = "", TSG = null, tsPrompt = null, tsResolve, tsAsking = false;
   const TSP = new Promise(r => { tsResolve = r; });
+  // a silent token usually needs no tick: the modal appears only when Turnstile says a challenge is coming, or when
+  // the token simply doesn't arrive in time, never for the whole wait
+  const showGate = () => {
+    if (!tsAsking) return;
+    $("#tsGate").hidden = false;
+    document.documentElement.style.overflow = "hidden";
+  };
   function askHuman() {
     if (tsPrompt) return tsPrompt;
     // the embedded line check hides every scrim, so it asks off-screen instead, and never holds its check open
     if (EMBED) return TS ? Promise.race([TS.get().catch(() => ""), new Promise(r => setTimeout(() => r(""), 8000))]) : Promise.resolve("");
-    const box = $("#tsGate");
-    if (!TSG) TSG = humanCheck({ sitekey: CFK, loadScript: loadTurnstile, action: "ipqs", mount: () => $("#tsW") });
-    box.hidden = false; document.documentElement.style.overflow = "hidden";
+    if (!TSG) TSG = humanCheck({ sitekey: CFK, loadScript: loadTurnstile, action: "ipqs", mount: () => $("#tsW"), onInteractive: showGate });
+    tsAsking = true;
     tsPrompt = new Promise(resolve => {
-      let done = false;
+      let done = false, fallback = setTimeout(showGate, 2500);
       const finish = tok => {
-        if (done) return; done = true;
-        tsPrompt = null; tsAbort = null; box.hidden = true;
+        if (done) return; done = true; tsAsking = false; clearTimeout(fallback);
+        tsPrompt = null; tsAbort = null;
+        $("#tsGate").hidden = true;
         document.documentElement.style.overflow = "";
         resolve(tok);
       };
@@ -151,17 +158,25 @@ import { humanCheck } from "./human.mjs";
     return tsPrompt;
   }
   const checkFetch = async (u, init) => {
-    const send = tok => AUTH.load(u, { ...init, headers: tok ? { "X-Turnstile-Token": tok } : {} });
-    let res = await send(TSTOK);
+    const send = tok => {
+      const headers = new Headers(init.headers || {});
+      if (tok) headers.set("X-Turnstile-Token", tok);
+      return AUTH.load(u, { ...init, headers });
+    };
+    let used = TSTOK, res = await send(used);
     if (res.status === 403) {
       let j = {}; try { j = await res.clone().json(); } catch (e) {}
       if (j.error === "turnstile") {
-        // a token taken while this request was in flight is worth one try before asking
-        const late = TSTOK; TSTOK = "";
+        // a different token taken while this request was in flight is worth one try before asking
+        const take = () => { const t = TSTOK && TSTOK !== used ? TSTOK : ""; TSTOK = ""; if (t) used = t; return t; };
+        let late = take();
         if (late) res = await send(late);
         if (res.status === 403) {
           const h = TS || await Promise.race([TSP, new Promise(r => setTimeout(() => r(null), 2500))]);
-          if (h && CFK) {
+          // the page's own silent token may have arrived during that wait
+          late = take();
+          if (late) res = await send(late);
+          if (res.status === 403 && h && CFK) {
             const tok = await askHuman();
             if (tok) { TSTOK = tok; res = await send(tok); }
           }
@@ -344,8 +359,9 @@ import { humanCheck } from "./human.mjs";
     // a shared result's page checks nothing itself: a check starts on the language page
     if (SHARE_CODE) { location.href = D.paths[LANG] + (ip ? "?ip=" + encodeURIComponent(ip) : ""); return; }
     if (RUN) RUN.abort();
-    // a check that starts (a new address, or the address dropped and the home shown again) ends an open ask
-    if (!$("#tsGate").hidden && tsAbort) tsAbort();
+    // a check that starts (a new address, or the address dropped and the home shown again) ends an open ask, even one
+    // still waiting silently for a token before its modal was shown
+    if (tsAbort) tsAbort();
     const ctl = RUN = new AbortController();
     lastIp = ip;
     if (push) {
@@ -363,11 +379,22 @@ import { humanCheck } from "./human.mjs";
       if (ctl !== RUN) return;
       if (me && me.ip && canon(me.ip) && isPublic(canon(me.ip))) { ask = canon(me.ip); showMe(me, ask); }
     }
-    // a request that never answers (held by a blocker or a dead network) fails within seconds, not never
-    const slow = setTimeout(() => ctl.abort(), 15000);
+    // a request that never answers (held by a blocker or a dead network) fails within seconds, not never; while the
+    // human check is up, the visitor is the one deciding, so the deadline waits for their answer
+    let slow = setTimeout(function slowTick() {
+      if (tsAsking) { slow = setTimeout(slowTick, 5000); return; }
+      ctl.abort();
+    }, 15000);
     let res;
     const q = new URLSearchParams(); if (ask) q.set("ip", ask); if (fresh) q.set("fresh", "1");
-    try { res = await checkFetch("/api/check" + (q.toString() ? "?" + q : ""), { cache: "no-store", signal: ctl.signal }); }
+    // one of the visitor's own exits is not someone else's address: name the exits so the Worker can skip the human
+    // check for it (the page token still rides along). Only for an address this page found as an exit.
+    const headers = {};
+    if (ask && !SHARE_CODE && !EMBED) {
+      const known = knownExits();
+      if (known.includes(canon(ask))) headers["X-MS-Exits"] = known.join(",");
+    }
+    try { res = await checkFetch("/api/check" + (q.toString() ? "?" + q : ""), { cache: "no-store", headers, signal: ctl.signal }); }
     catch (e) { if (ctl === RUN) fail("err_net"); return; }
     finally { clearTimeout(slow); }
     if (!res.ok) {
@@ -732,6 +759,23 @@ import { humanCheck } from "./human.mjs";
   let EX = new Map(), EX_OF = new Map(), exFinished = false, selfIp = null, selfCc = null, exGen = 0;
   const exitFor = ip => EX_OF.get(canon(ip || "")) || null;
   const hasExit = ip => !!exitFor(ip);
+  // The exits the probes found, kept for this tab: a reload of ?ip=<exit> starts before the probes answer, and the
+  // Worker should still see the address as one of the visitor's own (X-MS-Exits) rather than ask for a human check.
+  const EXITS_K = "ipqs:exits";
+  function cachedExits() {
+    try { const a = JSON.parse(sessionStorage.getItem(EXITS_K) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function rememberExits(ips) {
+    try { sessionStorage.setItem(EXITS_K, JSON.stringify([...new Set(ips.map(x => canon(x || "")).filter(x => x && isPublic(x)))].slice(0, 8))); } catch (e) {}
+  }
+  function knownExits() {
+    const out = [];
+    const add = x => { const c = canon(x || ""); if (c && isPublic(c) && !out.includes(c)) out.push(c); };
+    add(selfIp);
+    for (const x of EX.values()) { add(x.ip); for (const y of x.ips || []) add(y); }
+    for (const x of cachedExits()) add(x);
+    return out.slice(0, 8);
+  }
   const egress = (document.querySelector('meta[name="egress"]') || {}).content || "";
   if (egress) { const a = $("#egLink"); a.href = egress + D.paths[LANG]; a.hidden = false; }
   // links to the other tools, each only when the shell names its host (<meta name="...">)
@@ -770,6 +814,7 @@ import { humanCheck } from "./human.mjs";
     const all = [...EX.values()], selfCc = (exitFor(selfIp) || {}).cc;
     const weight = cc => all.filter(x => x.cc === cc).reduce((a, x) => a + x.n, 0);
     const list = all.sort((a, b) => (b.cc === selfCc) - (a.cc === selfCc) || weight(b.cc) - weight(a.cc) || String(a.cc).localeCompare(String(b.cc)) || family(a.ip) - family(b.ip) || b.n - a.n);
+    rememberExits([selfIp, ...list.flatMap(x => [x.ip, ...(x.ips || [])])]);
     $("#exList").innerHTML = list.length ? list.map(x => `<li class="xr" data-ip="${esc(x.ip)}" tabindex="0" role="button">${flag(x.cc)}<b>${esc(x.ip)}</b><span class="m">${esc(x.cc ? country(x.cc) : "")}</span></li>`).join("")
       : `<li class="xr none"><span class="m">${esc(t("none"))}</span></li>`;
     $$("#exList .xr[data-ip]").forEach(li => {

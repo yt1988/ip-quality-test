@@ -23,13 +23,16 @@ export function loadTurnstile(doc = globalThis.document) {
 // get() resolves to a fresh token, or "" when the widget is unavailable or refused; tokens are taken one at a time.
 // `mount` names the element the widget is rendered into (the modal's #tsW); left out, it renders off-screen, where it
 // can pass silently but a challenge that needs a tick is never shown — the caller asks for that one in the modal.
-export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = globalThis.document, action = "ipqs", mount }) {
+// `onInteractive` runs when Cloudflare is about to show a challenge, so the caller can reveal the modal only then.
+export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = globalThis.document, action = "ipqs", mount, onInteractive }) {
   let ready = null, id = null, pending = null, queue = Promise.resolve();
   const ensure = () => ready ||= loadScript(doc).then(ts => {
     const box = (mount && mount()) || (() => { const b = doc.createElement("div"); b.className = "tsbox"; doc.body.appendChild(b); return b; })();
     id = ts.render(box, {
       sitekey, action, theme: "auto", appearance: "interaction-only", execution: "execute", retry: "never",
       callback: tok => { const p = pending; pending = null; if (p) p.ok(tok); },
+      // the widget is about to need a tick: show it before the challenge paints
+      "before-interactive-callback": () => { try { onInteractive && onInteractive(); } catch (e) {} },
       // a challenge that failed or is unsupported is no token; the caller then reports the check as refused
       "error-callback": () => { const p = pending; pending = null; if (p) p.ok(""); return true; },
       "unsupported-callback": () => { const p = pending; pending = null; if (p) p.ok(""); },
