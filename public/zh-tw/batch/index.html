@@ -38,7 +38,7 @@
 <meta name="twitter:image" content="https://ipqs.1ms.dog/og/zh-tw.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"批次查 IP · 1ms.dog","url":"https://ipqs.1ms.dog/zh-tw/batch/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","description":"一次貼上最多 20 個 IPv4 或 IPv6 位址，列成一張表：純淨度分數和等級、家寬還是機房、原生 IP 還是廣播 IP、有沒有被標成 VPN、代理或 Tor，能不能用 AI 和串流。可以按任一欄排序，分享時預設不帶 IP。免費，不用註冊。","inLanguage":"zh-TW","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.4724aa061f.css">
+<link rel="stylesheet" href="/assets/app.7a773cc82a.css">
 </head>
 <body>
 <div class="app">
@@ -110,6 +110,9 @@
       <div class="bt-res" id="res" hidden>
         <div class="bt-bar">
           <span class="bt-prog" id="prog" aria-live="polite"></span>
+          <label class="bt-sortm"><span data-i="b_sort">排序</span>
+            <select id="msort"></select>
+          </label>
         </div>
         <div class="bt-wrap">
           <table class="bt-t" id="tbl">
@@ -128,6 +131,7 @@
             <tbody id="rows"></tbody>
           </table>
         </div>
+        <ul class="bt-cards" id="cards"></ul>
         <p class="bt-note" data-i="b_note">每個 IP 的評分規則和單個查詢完全一樣，點 IP 能看完整報告。分享的連結只帶表格裡的結果，存在連結 # 後面，不會傳到伺服器。</p>
         <p class="bt-note" id="fitNote" hidden></p>
       </div>
@@ -150,7 +154,7 @@
 </div>
 
 <script type="application/json" id="data">{"lang":"zh-TW","paths":{"en":"/","zh-CN":"/zh-cn/","zh-TW":"/zh-tw/","ja":"/ja/","ko":"/ko/","es":"/es/","fr":"/fr/","de":"/de/","pt":"/pt/","ru":"/ru/"}}</script>
-<script src="/assets/l.zh-tw.ed36218d30.js"></script>
-<script src="/assets/batch.3aa9f41215.js"></script>
+<script src="/assets/l.zh-tw.54d0d53daf.js"></script>
+<script src="/assets/batch.894abfa768.js"></script>
 </body>
 </html>

@@ -64,6 +64,9 @@ h2 { font-size: 15px; font-weight: 700; }
 .g-in span { margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--gc); letter-spacing: .04em; }
 .gauge[data-g="A"] { --gc: var(--t1); } .gauge[data-g="B"] { --gc: var(--t2); } .gauge[data-g="C"] { --gc: var(--t3); }
 .gauge[data-g="D"] { --gc: var(--t4); } .gauge[data-g="F"] { --gc: var(--t5); }
+/* the next grade on the dial: a thin arc from the score to its threshold, and notches at 30, 50, 70 and 85 */
+.g-next { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 0 100; opacity: .45; }
+.g-ticks line { stroke: var(--muted); stroke-width: 1.5; opacity: .5; }
 .gauge.busy .g-fg { stroke: var(--ink); stroke-dashoffset: 75 !important; animation: spin 1s linear infinite; transform-origin: 60px 60px; transition: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .verdict { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 6px; }
@@ -116,8 +119,20 @@ h2 { font-size: 15px; font-weight: 700; }
 /* findings: what the address is, eight cells with a status mark and a short answer (the details on hover); then
    what it is good for, five cells with a verdict (the reason on hover). A deduction tints its cell and shows its points. */
 .fgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fgrid.fwhat .fc[data-f="geo"], .fgrid .fc[data-f="dnsbl"] { grid-column: 1 / -1; }
+/* a cell that shows its points keeps the top right corner for them, so the state word wraps instead of colliding */
+.fc.hit .fc-l { padding-right: 44px; }
+.fgroup + .fgroup { margin-top: 14px; }
+/* a group's name and a hairline: one level below FINDINGS, in sentence case so the two don't read as equals */
+.fg-h { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.fg-h::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .fc { position: relative; display: flex; flex-direction: column; gap: 3px; min-height: 58px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
-.fc-l { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.fc-l { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+.fc-n { min-width: 0; }
+/* the state in a word, so the dot's colour is not the only carrier; the points stay top right of the cell */
+.fc-s { font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+.fc-s.s-ok { color: var(--t1); } .fc-s.s-warn { color: var(--t3); } .fc-s.s-bad { color: var(--t5); }
+.fc-s.s-info, .fc-s.s-none { color: var(--muted); opacity: .75; }
 /* the answer is never cut: a long network name or an organisation wraps inside the cell instead of ending in … */
 .fc-v { font-size: 14px; font-weight: 600; line-height: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-left: 20px; overflow-wrap: anywhere; }
 /* a name that wraps splits evenly, so it doesn't leave one word alone on the second line */
@@ -228,13 +243,17 @@ html:not([data-own]) .cnt, html:not([data-own]) .cft { display: none; }
 .sg-v6 .btn .num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .btn .spin { animation: none; } }
 @media (max-width: 420px) { .cfc { grid-template-columns: auto minmax(0, 1fr); } .cfc > .btn { grid-column: 2; justify-self: start; margin-top: 6px; } }
-.ugrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.uc { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 9px; border-radius: 10px; background: var(--soft); border-top: 3px solid var(--line); min-width: 0; }
-.uc.st-ok { border-top-color: var(--t1); } .uc.st-warn { border-top-color: var(--t3); } .uc.st-bad { border-top-color: var(--t5); }
-.uc-l { font-size: 12px; font-weight: 600; line-height: 1.3; }
-.uc-v { min-height: 22px; }
+/* the uses: one soft strip divided by hairlines, each column a label and its verdict; on phones the same strip
+   lies down as five rows, label left and verdict right */
+.ugrid { list-style: none; margin: 0; padding: 0; display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--soft) 55%, transparent); }
+.uc { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px; border-left: 1px solid var(--line); }
+.uc:first-child { border-left: 0; }
+.uc-l { font-size: 11.5px; font-weight: 500; line-height: 1.3; color: var(--muted); }
+.uc-v { min-height: 20px; display: flex; align-items: center; }
 .uc-v .skl { width: 60%; }
 .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--muted); }
+/* a use's word has a narrow column to live in: two centred lines inside one pill beat a split word or a cropped label */
+.uc-v .tag { height: auto; min-height: 22px; padding: 2px 8px; line-height: 1.25; text-align: center; }
 .tag.good { background: color-mix(in srgb, var(--t1) 14%, transparent); color: var(--t1); }
 .tag.warn { background: color-mix(in srgb, var(--t3) 16%, transparent); color: var(--t3); }
 .tag.bad { background: color-mix(in srgb, var(--t5) 14%, transparent); color: var(--t5); }
@@ -251,21 +270,30 @@ html:not([data-own]) .cnt, html:not([data-own]) .cft { display: none; }
 .probes { padding: 18px 22px 14px; display: flex; flex-direction: column; gap: 12px; }
 .probes h2 { font-size: 16px; letter-spacing: -.01em; }
 .pgroups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-items: start; }
+/* wide screens: one column per group, so no column ends halfway up the card; rows give the answer the room the
+   narrower column takes away, and a long source name wraps rather than ending in … */
+@media (min-width: 1100px) {
+  .pgroups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; }
+  .pr { grid-template-columns: minmax(0, 8fr) minmax(0, 13fr) 48px; gap: 6px; }
+}
 .pcol { min-width: 0; }
 .pg { margin-bottom: 14px; }
 .pr.na .pa { color: var(--muted); }
 .pg h3 { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; height: 20px; display: flex; align-items: center; margin: 0; }
 .pg-n { margin-left: auto; font: 500 12px var(--f-num); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.pr { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 12fr) 34px 56px; align-items: center; gap: 8px; min-height: 34px; padding: 2px 0; border-top: 1px solid var(--line); font-size: 13px; }
-.pn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 12fr) 56px; align-items: center; gap: 8px; min-height: 34px; padding: 2px 0; border-top: 1px solid var(--line); font-size: 13px; }
+/* a source name wraps rather than ending in … at any width; only Shodan InternetDB and UCEPROTECT L1 need two lines */
+.pn { min-width: 0; line-height: 1.3; }
 .pn a { color: inherit; text-decoration: none; }
 .pn a:hover { color: var(--ink); text-decoration: underline; }
 /* a source's answer is shown whole: a long network name wraps in its column and the row grows, instead of ending in … */
-.pa { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 1.45; }
+.pa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; row-gap: 2px; min-width: 0; font-size: 12.5px; line-height: 1.45; }
 .pa .m { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
-.pl { display: inline-flex; align-items: center; gap: 5px; font: 12px var(--f-num); }
-.pk { text-align: right; }
+.pl { display: inline-flex; align-items: center; gap: 5px; font: 12px var(--f-num); flex: none; white-space: nowrap; }
+.pk { display: none; }
 .pms { font: 12px var(--f-num); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.rkw { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.rkl { font-size: 11px; color: var(--muted); }
 .pr.wait .pa { color: var(--muted); animation: blink 1.2s ease-in-out infinite; }
 .pr[data-why] { cursor: help; }
 /* a source that didn't answer: tinted, the reason on hover */
@@ -292,7 +320,8 @@ html:not([data-own]) .cnt, html:not([data-own]) .cft { display: none; }
 .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); max-width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; box-shadow: 0 24px 64px var(--shadow); }
 .dlg-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--line); }
 .dlg-h h2 { font-size: 16px; }
-.dialog.help { width: 860px; height: min(560px, calc(100vh - 32px)); }
+/* as tall as the answer, up to most of the screen; a short answer no longer leaves half the dialog blank */
+.dialog.help { width: 860px; height: auto; max-height: min(640px, calc(100vh - 32px)); }
 /* appealing a listing: who to write to, and where each list takes a correction */
 .dialog.ab { width: 520px; }
 .ab-body { padding: 14px 18px 18px; overflow: auto; font-size: 13.5px; line-height: 1.6; }
@@ -354,16 +383,42 @@ html[data-embed] { scrollbar-gutter: auto; overflow-x: hidden; }
   .ask { flex-basis: 100%; max-width: none; }
   .gauge { width: 104px; height: 104px; }
   .g-in b { font-size: 30px; }
-  .ugrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pr { grid-template-columns: minmax(0, 6fr) minmax(0, 11fr) 30px 48px; }
-  .dialog.help { height: calc(100vh - 32px); }
+  .ugrid { flex-direction: column; }
+  .uc, .uc:first-child { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 12px 8px; border-left: 0; border-top: 1px solid var(--line); }
+  .uc:first-child { border-top: 0; }
+  .uc-v { min-height: 0; }
+  .pr { grid-template-columns: minmax(0, 7fr) minmax(0, 12fr) 48px; }
+  .dialog.help { height: auto; max-height: calc(100vh - 32px); }
   .help-b { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .help-nav { display: none; }
   .help-b .help-pick { display: flex; }
 }
+/* phones: the score becomes one compact row, and the verdict's text spans the card instead of a 200px column
+   beside a dial that has nothing under it */
+@media (max-width: 640px) {
+  .score { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; row-gap: 7px; align-items: start; min-height: 0; }
+  .score .gauge { width: 72px; height: 72px; grid-column: 1; grid-row: 1; }
+  .score .g-in b { font-size: 22px; }
+  .score .g-in span { font-size: 10px; margin-top: 1px; }
+  .score .verdict { display: contents; }
+  .score .v-row { grid-column: 2; grid-row: 1; min-height: 0; align-self: center; }
+  .score .v-h { font-size: 16px; }
+  .score .v-d, .score .parts, .score .conf, .score .ul { grid-column: 1 / -1; }
+  .score .v-d { min-height: 0; }
+  .score .verdict .ul { justify-self: start; }
+}
+/* a check that failed: one panel with the sentence, not a page of dashes; the sources were never asked */
+body.failed .hero-b { display: block; }
+body.failed .hero-b > .col + .col,
+body.failed .hero-b .col > :not(.score),
+body.failed .hero-b .gauge,
+body.failed #srcs,
+body.failed #sgt { display: none !important; }
+body.failed .score { display: block; min-height: 0; }
+body.failed .v-d { min-height: 0; font-size: 14px; }
+body.failed #parts, body.failed #conf, body.failed #hist, body.failed #nextG { display: none !important; }
 @media (max-width: 420px) {
-  .ugrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pr { grid-template-columns: minmax(0, 6fr) minmax(0, 11fr) 30px; }
+  .pr { grid-template-columns: minmax(0, 7fr) minmax(0, 12fr); }
   .pms { display: none; }
 }
 /* four buttons (batch, appeal, check again, run again) don't fit one phone row: two columns, and an odd last one
@@ -413,10 +468,25 @@ html[data-embed] { scrollbar-gutter: auto; overflow-x: hidden; }
 .bt-sc[data-g="F"], .bt-g[data-g="F"] { --gc: var(--t5); }
 .bt-t .bt-st .skl { width: 40%; max-width: 360px; }
 .bt-t .tag { height: 20px; }
+/* phones: one card per address instead of a table cut off at the card's edge; the same rows, sorted the same way */
+.bt-cards { display: none; }
+.bt-sortm { display: none; }
+.bc { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.bc-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bc-h .ip { font-family: var(--f-num); font-size: 13px; text-decoration: none; border-bottom: 1px dotted var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-h .ip:hover { color: var(--ink); border-bottom-color: var(--ink); }
+.bc-sc { margin-left: auto; display: inline-flex; align-items: baseline; flex: none; font-variant-numeric: tabular-nums; }
+.bc-m { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12.5px; }
+.bc-t { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.bc-t .tag { height: 20px; }
+.bc[data-st="err"] .bc-m { color: var(--bad); }
 .bt-note { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
 @media (max-width: 720px) {
   .bt { padding: 16px 16px 14px; }
-  .bt-wrap { margin: 0 -16px; padding: 0 16px; }
+  .bt-wrap { display: none; }
+  .bt-cards { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; }
+  .bt-sortm { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12.5px; color: var(--muted); }
+  .bt-sortm select { height: 32px; }
   .bt-row { flex-wrap: wrap; } .bt-row .btn { width: 100%; }
   .bt-purpose, .bt-hint { flex: 1 1 100%; }
   .bt-acts { margin-left: 0; width: 100%; justify-content: space-between; }

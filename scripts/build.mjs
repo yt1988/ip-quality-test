@@ -120,16 +120,19 @@ export async function build({ check = false } = {}) {
 
     // every source and blocklist has its row from the start; answers fill them in place
     const skel = '<span class="sk-l" style="display:inline-block;width:38px;min-height:12px"></span>';
-    // the findings, drawn now and filled when every source is in: eight cells on what the address is (a short answer
-    // each, the details on hover), then five on what it is good for (a verdict each, the reason on hover)
-    const finds = `<ul class="fgrid" id="finds">` + PROFILE.map(f => `<li class="fc" data-f="${f}"><span class="fc-l"><i class="st"></i>${esc(T("fl_" + f))}</span><b class="fc-v"><span class="skl"></span></b><span class="fr-p"></span></li>`).join("") + "</ul>" +
+    // the findings, drawn now and filled when every source is in: what the address is, then how others read it, each
+    // cell with a status word beside its label; then five uses (a verdict each, the reason on hover)
+    const FWHAT = PROFILE.slice(0, 3), FREP = PROFILE.slice(3);
+    const cell = f => `<li class="fc" data-f="${f}"><span class="fc-l"><i class="st"></i><span class="fc-n">${esc(T("fl_" + f))}</span><span class="fc-s"></span></span><b class="fc-v"><span class="skl"></span></b><span class="fr-p"></span></li>`;
+    const finds = `<div class="fgroup"><div class="fg-h"><span>${esc(T("fg_what"))}</span></div><ul class="fgrid fwhat">${FWHAT.map(cell).join("")}</ul></div>` +
+      `<div class="fgroup"><div class="fg-h"><span>${esc(T("fg_rep"))}</span></div><ul class="fgrid">${FREP.map(cell).join("")}</ul></div>` +
       `<div class="sec-h"><span>${esc(T("h_uses"))}</span></div><ul class="ugrid" id="uses">` + USES.map(f => `<li class="uc" data-f="${f}"><span class="uc-l">${esc(T("fl_" + f))}</span><b class="uc-v"><span class="skl"></span></b></li>`).join("") + "</ul>";
     // every source has its row from the start, grouped as on EgressLens; answers fill them as they arrive
-    // two fixed columns (IP intelligence on the left, registry, scans and blocklists on the right), so the layout is
-    // the same whatever address is checked
+    // one column per group at wide widths (IP intelligence, registry and scans, mail blocklists), so no column is
+    // left half empty; narrower screens fold to two columns and then one
     const group = ([g, ids]) => `<div class="pg" data-g="${g}"><h3>${esc(T("g_" + g))}<span class="pg-n" id="n-${g}"></span></h3>` +
       ids.map(([id, name]) => `<div class="pr wait" data-s="${id}"><span class="pn">${esc(name)}</span><span class="pa">…</span><span class="pk"></span><span class="pms"></span></div>`).join("") + "</div>";
-    const groups = `<div class="pcol">${group(GROUPS[0])}</div><div class="pcol">${GROUPS.slice(1).map(group).join("")}</div>`;
+    const groups = GROUPS.map(g => `<div class="pcol">${group(g)}</div>`).join("");
     const helpNav = docs.map(([q], i) => `<button type="button" role="tab" data-hq="${i}" aria-selected="${i === 0}">${esc(q)}</button>`).join("");
     const helpC = docs.map(([q, a], i) => `<article data-hqb="${i}"${i ? " hidden" : ""}><h3>${esc(q)}</h3>${a.split(/\n+/).map(p => `<p>${esc(p)}</p>`).join("")}</article>`).join("");
     const langOpts = langs.map(([l]) => `<option value="${l}"${l === lang ? " selected" : ""}>${esc(I[l].name)}</option>`).join("");

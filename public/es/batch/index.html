@@ -38,7 +38,7 @@
 <meta name="twitter:image" content="https://ipqs.1ms.dog/og/es.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Comprobar varias IP · 1ms.dog","url":"https://ipqs.1ms.dog/es/batch/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","description":"Pega hasta 20 direcciones IPv4 o IPv6 y obtén una sola tabla: puntuación y nota de calidad, residencial o centro de datos, IP nativa o de difusión, marcas de VPN, proxy o Tor, y si funcionarán los servicios de IA y el streaming. Ordena por cualquier columna; los enlaces compartidos no incluyen las IP por defecto. Gratis, sin registro.","inLanguage":"es","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.4724aa061f.css">
+<link rel="stylesheet" href="/assets/app.7a773cc82a.css">
 </head>
 <body>
 <div class="app">
@@ -110,6 +110,9 @@
       <div class="bt-res" id="res" hidden>
         <div class="bt-bar">
           <span class="bt-prog" id="prog" aria-live="polite"></span>
+          <label class="bt-sortm"><span data-i="b_sort">Ordenar por</span>
+            <select id="msort"></select>
+          </label>
         </div>
         <div class="bt-wrap">
           <table class="bt-t" id="tbl">
@@ -128,6 +131,7 @@
             <tbody id="rows"></tbody>
           </table>
         </div>
+        <ul class="bt-cards" id="cards"></ul>
         <p class="bt-note" data-i="b_note">Cada IP se puntúa exactamente igual que en la comprobación individual; pulsa una IP para ver su informe completo. Un enlace compartido solo lleva los resultados de la tabla, tras el # del enlace, así que nunca llega al servidor.</p>
         <p class="bt-note" id="fitNote" hidden></p>
       </div>
@@ -150,7 +154,7 @@
 </div>
 
 <script type="application/json" id="data">{"lang":"es","paths":{"en":"/","zh-CN":"/zh-cn/","zh-TW":"/zh-tw/","ja":"/ja/","ko":"/ko/","es":"/es/","fr":"/fr/","de":"/de/","pt":"/pt/","ru":"/ru/"}}</script>
-<script src="/assets/l.es.17b6d3e8c1.js"></script>
-<script src="/assets/batch.3aa9f41215.js"></script>
+<script src="/assets/l.es.c170812b96.js"></script>
+<script src="/assets/batch.894abfa768.js"></script>
 </body>
 </html>

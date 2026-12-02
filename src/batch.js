@@ -92,12 +92,15 @@ import { endpoints } from "./egress.js";
     const k = f.lv === "good" ? "b_fit_good" : f.lv === "warn" ? "b_fit_warn" : "b_fit_bad";
     return `<span class="tag ${f.lv}"${f.why ? ` data-why="${esc(t(f.why))}" title="${esc(t(f.why))}"` : ""}>${esc(t(k))}</span>`;
   };
+  // an IPv6 prefix shows the prefix, with the address that stands for it in the link
+  function ipLabel(row) {
+    if (!row.ip) return `<span class="m">${esc(t("b_hidden"))}</span>`;
+    const label = row.net || row.ip;
+    return (shared ? `<span class="ip">${esc(label)}</span>` : `<a class="ip" href="${HOME}?ip=${encodeURIComponent(row.ip)}" target="_blank" rel="noopener"${row.net ? ` title="${esc(row.ip)}"` : ""}>${esc(label)}</a>`) +
+      (row.net ? ` <span class="bt-rep" title="${esc(t("b_v6_rep_d", { ip: row.ip }))}">${esc(t("b_v6_rep"))}</span>` : "");
+  }
   function cells(row) {
-    // an IPv6 prefix shows the prefix, with the address that stands for it in the link
-    const label = row.net || row.ip, r = row.r, ip = row.ip
-      ? (shared ? `<span class="ip">${esc(label)}</span>` : `<a class="ip" href="${HOME}?ip=${encodeURIComponent(row.ip)}" target="_blank" rel="noopener"${row.net ? ` title="${esc(row.ip)}"` : ""}>${esc(label)}</a>`) +
-        (row.net ? ` <span class="bt-rep" title="${esc(t("b_v6_rep_d", { ip: row.ip }))}">${esc(t("b_v6_rep"))}</span>` : "")
-      : `<span class="m">${esc(t("b_hidden"))}</span>`;
+    const r = row.r, ip = ipLabel(row);
     const head = `<td class="n">${row.i + 1}</td><td class="ipc">${ip}</td>`;
     if (!r) {
       const st = row.st === "err" ? `<span class="tag bad">${esc(t("b_err"))}</span>` : `<span class="skl"></span>`;
@@ -111,10 +114,30 @@ import { endpoints } from "./egress.js";
       `<td>${r.type ? esc(t("t_" + r.type)) : "–"}</td><td>${native}</td><td>${anon}</td>` +
       `<td>${tag(r.ai, r.aiWhy)}</td><td>${tag(r.stream, r.streamWhy)}</td><td>${fitTag(row)}</td>`;
   }
+  // the phone's version of a row: address and score, then where and what it is, then the verdicts
+  function cardOf(row) {
+    const r = row.r;
+    const head = `<div class="bc-h">${ipLabel(row)}${r ? `<span class="bc-sc"><b class="bt-sc" data-g="${r.grade}">${r.score}</b><span class="bt-g" data-g="${r.grade}">${r.grade}</span></span>` : ""}</div>`;
+    if (!r) {
+      const st = row.st === "err" ? `<span class="tag bad">${esc(t("b_err"))}</span>` : `<span class="skl"></span>`;
+      return `<li class="bc" data-st="${row.st}">${head}<div class="bc-m">${st}</div></li>`;
+    }
+    const meta = [
+      r.cc ? `<span class="pl" title="${esc(country(r.cc))}">${flag(r.cc)}${esc(r.cc)}</span>` : "",
+      r.type ? `<span class="ft" data-p="${r.type}">${esc(t("t_" + r.type))}</span>` : "",
+      r.native == null ? "" : `<span class="m">${esc(t(r.native ? "fs_native" : "fs_broadcast"))}${r.regCc ? " " + esc(r.regCc) : ""}</span>`,
+      ...r.anon.map(a => `<span class="ft bad">${esc(ANON[a]())}</span>`),
+    ].filter(Boolean).join("");
+    const tags = [tag(r.ai, r.aiWhy), tag(r.stream, r.streamWhy), fitTag(row)].join("");
+    return `<li class="bc" data-st="${row.st}">${head}${meta ? `<div class="bc-m">${meta}</div>` : ""}${tags ? `<div class="bc-t">${tags}</div>` : ""}</li>`;
+  }
   function draw() {
     const purpose = purposeSel.value;
     for (const row of rows) row.fit = fitOf(row, purpose);
-    $("#rows").innerHTML = sortRows(rows, sort.col, sort.dir).map(row => `<tr data-st="${row.st}">${cells(row)}</tr>`).join("");
+    const sorted = sortRows(rows, sort.col, sort.dir);
+    $("#rows").innerHTML = sorted.map(row => `<tr data-st="${row.st}">${cells(row)}</tr>`).join("");
+    $("#cards").innerHTML = sorted.map(cardOf).join("");
+    const ms = $("#msort"); if (ms) ms.value = sort.col;
     const fn = $("#fitNote"); fn.hidden = purpose === "general"; fn.textContent = purpose === "general" ? "" : t("b_fit_note");
     $$("th [data-sort]").forEach(b => { const on = b.dataset.sort === sort.col; b.parentElement.setAttribute("aria-sort", on ? (sort.dir > 0 ? "ascending" : "descending") : "none"); });
     const done = rows.filter(r => r.st === "ok" || r.st === "err").length, segOk = segs.some(g => g.d);
@@ -181,6 +204,14 @@ import { endpoints } from "./egress.js";
       draw();
     };
   });
+  // on phones the table's headers are out of reach, so the same columns are a select above the cards
+  const MCOLS = [["i", "b_sort_n"], ["score", "b_c_score"], ["cc", "b_c_loc"], ["type", "b_c_type"], ["native", "b_c_native"], ["anon", "b_c_anon"], ["ai", "b_c_ai"], ["stream", "b_c_stream"], ["fit", "b_c_fit"]];
+  $("#msort").innerHTML = MCOLS.map(([c, k]) => `<option value="${c}">${esc(t(k))}</option>`).join("");
+  $("#msort").onchange = e => {
+    const c = e.target.value;
+    sort = { col: c, dir: c === "i" ? 1 : c === "score" || c === "native" || c === "fit" ? -1 : 1 };
+    draw();
+  };
 
   /* ---------- checking: a few at a time; a rate limit pauses every lane for as long as the Worker says ---------- */
   const LANES = 4;

@@ -228,7 +228,9 @@ import { humanCheck } from "./human.mjs";
     if (!out.length && d.org) out.push(`<span class="m">${esc(d.org)}</span>`);
     return out.join("") || '<span class="m">–</span>';
   }
-  const riskCell = v => typeof v === "number" ? `<b class="rk ${riskLv(v)}" data-p="risk">${v}</b>` : "";
+  // a source's own risk score, named so it isn't read as a count (it was a bare green 0 in a column of its own)
+  const riskBadge = v => typeof v === "number"
+    ? `<span class="rkw"><span class="rkl">${esc(t("rk_l"))}</span><b class="rk ${riskLv(v)}" data-p="risk">${v}</b></span>` : "";
   // a few extra facts are booleans or states of their own, not free text: translate their value too
   const XV = { x_fcrdns: v => t(v === "yes" ? "yes" : "no"), x_rpki: v => t("rpki_" + v) };
   // an extra fact with no value of its own (a flag the source set) keeps its label alone
@@ -236,7 +238,7 @@ import { humanCheck } from "./human.mjs";
     ...(d.extra || []).map(([k, v]) => t(k) + (v === "" ? "" : " " + (XV[k] ? XV[k](v) : v)))].filter(Boolean).join(" · ");
   function fillSource(m) {
     if (!m.ok) { prSet(m.id, "fail", `<span class="m">${esc(t("src_fail"))}</span>`, "", "", m.err || ""); return; }
-    prSet(m.id, "", answerOf(m.id, m.d), riskCell(m.d.risk), m.ms != null ? m.ms + " ms" : "", detail(m, m.d));
+    prSet(m.id, "", answerOf(m.id, m.d) + riskBadge(m.d.risk), "", m.ms != null ? m.ms + " ms" : "", detail(m, m.d));
     // the row's link follows the address being checked: a second check in the same page must not keep the old href
     const a = PR[m.id] && PR[m.id].querySelector(".pn"), link = a && a.querySelector("a");
     if (link && m.site) link.href = m.site;
@@ -246,6 +248,19 @@ import { humanCheck } from "./human.mjs";
   /* ---------- the check ---------- */
   let RUN = null, total = 0, got = 0, CUR = null, RES = [], BLR = [], PEND = [], FAILS = [], SKIP = {}, SNAP = null, lastIp = null;
   const gauge = $("#gauge");
+  // a rate-limited check says when it can try again, counted down where the other notes sit
+  let errTimer = null;
+  function stopErr() { if (errTimer) { clearInterval(errTimer); errTimer = null; } }
+  function retryIn(s) {
+    stopErr();
+    const el = $("#errWait"); let left = Math.round(s);
+    const tick = () => {
+      if (left <= 0) { stopErr(); el.hidden = true; $("#rerun").disabled = false; return; }
+      el.hidden = false; el.textContent = t("err_retry", { s: left });
+      $("#rerun").disabled = true; left--;
+    };
+    tick(); errTimer = setInterval(tick, 1000);
+  }
   function progress() {
     $("#prog i").style.transform = `scaleX(${total ? got / total : 0})`;
     $("#progTxt").textContent = t("progress", { n: got, of: total });
@@ -257,11 +272,12 @@ import { humanCheck } from "./human.mjs";
   function reset(ip) {
     FINAL = false; gauge.classList.remove("live"); $("#facts").classList.remove("live");
     gauge.classList.add("busy"); gauge.dataset.g = ""; $("#gArc").style.strokeDashoffset = 100; $("#gSeg").innerHTML = "";
+    $("#gNext").style.strokeDasharray = "0 100"; document.body.classList.remove("failed"); stopErr();
     $("#gNum").textContent = "–"; $("#gGrade").innerHTML = "&nbsp;";
     $("#vHead").textContent = t("checking"); const vt = $("#vText"); vt.classList.remove("err"); vt.innerHTML = '<span class="skl"></span>';
     $("#parts").innerHTML = "&nbsp;";
     $$("#facts b").forEach((b, i) => { b.className = i ? "" : "ipv"; b.innerHTML = SKL; });
-    $$(".fc, .uc").forEach(c => { c.className = c.classList.contains("uc") ? "uc" : "fc"; c.style.removeProperty("--pc"); delete c.dataset.why; c.querySelector(".fc-v, .uc-v").innerHTML = '<span class="skl"></span>'; const p = c.querySelector(".fr-p"); if (p) p.textContent = ""; const st = c.querySelector(".st"); if (st) st.textContent = ""; });
+    $$(".fc, .uc").forEach(c => { c.className = c.classList.contains("uc") ? "uc" : "fc"; c.style.removeProperty("--pc"); delete c.dataset.why; c.querySelector(".fc-v, .uc-v").innerHTML = '<span class="skl"></span>'; const p = c.querySelector(".fr-p"); if (p) p.textContent = ""; const st = c.querySelector(".st"); if (st) st.textContent = ""; const w = c.querySelector(".fc-s"); if (w) { w.textContent = ""; w.className = "fc-s"; } });
     for (const id in PR) { const r = PR[id]; r.hidden = false; r.className = "pr wait"; delete r.dataset.why; r.querySelector(".pa").textContent = "…"; r.querySelector(".pk").innerHTML = ""; r.querySelector(".pms").textContent = ""; }
     $("#prog").classList.remove("end"); $("#rerun").disabled = true; $("#shareBtn").hidden = true; SNAP = null; $("#ulLink").hidden = true;
     const ex = $("#exList"); if (ex) ex.hidden = false;
@@ -283,6 +299,7 @@ import { humanCheck } from "./human.mjs";
   function clearResult() {
     FINAL = false;
     gauge.classList.remove("busy", "live"); gauge.dataset.g = "";
+    $("#gNext").style.strokeDasharray = "0 100"; $("#errWait").hidden = true; stopErr();
     $("#gArc").style.strokeDashoffset = 100; $("#gSeg").innerHTML = "";
     $("#gNum").textContent = "–"; $("#gGrade").innerHTML = "&nbsp;";
     $("#parts").innerHTML = "&nbsp;";
@@ -293,6 +310,7 @@ import { humanCheck } from "./human.mjs";
       const v = c.querySelector(".fc-v, .uc-v"); if (v) v.textContent = "–";
       const p = c.querySelector(".fr-p"); if (p) p.textContent = "";
       const st = c.querySelector(".st"); if (st) st.textContent = "";
+      const w = c.querySelector(".fc-s"); if (w) { w.textContent = ""; w.className = "fc-s"; }
     });
     for (const id in PR) {
       const r = PR[id];
@@ -310,12 +328,14 @@ import { humanCheck } from "./human.mjs";
     $("#rerun").disabled = false;
     SNAP = null;
   }
-  function fail(key) {
+  function fail(key, wait = 0) {
     clearResult();
+    document.body.classList.add("failed");
     gauge.classList.remove("busy", "live"); $("#gNum").textContent = "–"; $("#sgt").hidden = true;
     $("#vHead").textContent = t("err_h");
     const vt = $("#vText"); vt.textContent = t(key); vt.classList.add("err");
     $("#rerun").disabled = false; $("#prog").classList.add("end");
+    if (wait > 0) retryIn(wait);
     post({ type: "error", text: t(key) });
   }
 
@@ -351,7 +371,9 @@ import { humanCheck } from "./human.mjs";
     finally { clearTimeout(slow); }
     if (!res.ok) {
       let j = {}; try { j = await res.json(); } catch (e) {}
-      if (ctl === RUN) fail({ bad_ip: "err_bad_ip", private: "err_private", rate: "err_rate", no_token: "err_auth", bad_token: "err_auth", turnstile: "err_human" }[j.error] || "err_net");
+      const key = { bad_ip: "err_bad_ip", private: "err_private", rate: "err_rate", no_token: "err_auth", bad_token: "err_auth", turnstile: "err_human" }[j.error] || "err_net";
+      const wait = j.error === "rate" ? Math.max(1, Math.min(120, +res.headers.get("Retry-After") || 60)) : 0;
+      if (ctl === RUN) fail(key, wait);
       return;
     }
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -456,12 +478,15 @@ import { humanCheck } from "./human.mjs";
   const PARTS_OF = { type: ["hosting", "business"], anon: ["vpn", "proxy", "relay"], tor: ["tor"], risk: ["risk"], abuse: ["abuser"], dnsbl: ["dnsbl"] };
   const CELL_OF = Object.fromEntries(Object.entries(PARTS_OF).flatMap(([f, ps]) => ps.map(p => [p, f])));
   const ICON = { ok: "✓", warn: "!", bad: "✕", info: "i", none: "–" };
+  // a finding says its state in a word as well as in the dot, so the colour is not the only carrier
+  const FW = { ok: "fw_ok", warn: "fw_warn", bad: "fw_bad", info: "fw_info", none: "fw_none" };
   const nodata = () => `<span class="m">${esc(t("q_nodata"))}</span>`;
   // a finding: its status, a short answer, and the whole sentence on hover
   function finding(f, lv, html, why) {
     const c = $(`[data-f="${f}"]`); if (!c) return;
     c.className = (c.classList.contains("uc") ? "uc" : "fc") + " st-" + lv;
     const st = c.querySelector(".st"); if (st) st.textContent = ICON[lv];
+    const w = c.querySelector(".fc-s"); if (w) { w.textContent = t(FW[lv]); w.className = "fc-s s-" + lv; }
     c.querySelector(".fc-v, .uc-v").innerHTML = html;
     if (why) c.dataset.why = why; else delete c.dataset.why;
   }
@@ -595,6 +620,11 @@ import { humanCheck } from "./human.mjs";
     if (up && r.grade === gradeOf(r.score)) nEl.textContent = t("next_grade", { n: up[0] - r.score, s: up[0], g: up[1] });
     else if (!up && r.grade === "A") nEl.textContent = t("next_top");
     else nEl.innerHTML = "&nbsp;";
+    // the same sentence on the dial: a thin arc from the score to the next grade's threshold, and notches at the
+    // thresholds themselves (30, 50, 70, 85), so "5 more points to A" is something to see
+    const gn = $("#gNext"), toNext = up && r.grade === gradeOf(r.score) ? up[0] : 0;
+    gn.style.strokeDasharray = toNext > r.score ? `${Math.max(0, toNext - r.score - .6)} 100` : "0 100";
+    gn.style.strokeDashoffset = String(-r.score);
     if (!SHARED) histPut(CUR.ip, r.score, r.grade);
     // where the points went: one colored line per deduction, the same color as its segment of the ring
     $("#parts").innerHTML = r.parts.map(p => `<span style="--pc:var(--p-${p.k.slice(2)})" data-k="${p.k.slice(2)}" data-why="${esc(why(p))}" tabindex="0"><i></i><b>−${p.pts}</b>${esc(t("pp_" + p.k.slice(2)))}</span>`).join("") || "&nbsp;";
@@ -1221,14 +1251,15 @@ import { humanCheck } from "./human.mjs";
     cells.forEach((c, i) => {
       const x = P + (i % 2) * (colW + 48), yy = y + Math.floor(i / 2) * 58, col = lvOf(c);
       g.fillStyle = col; g.beginPath(); g.arc(x + 9, yy - 9, 8, 0, Math.PI * 2); g.fill();
-      font(500, 25); const lab = fit(c.querySelector(".fc-l").lastChild.textContent.trim(), colW * .5); text(lab, x + 28, yy, C.mu);
+      font(500, 25); const lab = fit(c.querySelector(".fc-n").textContent.trim(), colW * .5); text(lab, x + 28, yy, C.mu);
       font(600, 25); text(fit(c.querySelector(".fc-v").textContent.replace(/\s+/g, " ").trim(), colW - 48 - g.measureText(lab).width), x + colW, yy, col === C.mu ? C.fg : col, "right");
     });
-    const uses = $$(".uc[data-f]"), uw = (W - 2 * P - 4 * 14) / 5;
+    // the uses: one soft strip, five columns divided by hairlines, as on the page
+    const uses = $$(".uc[data-f]"), uw = (W - 2 * P) / 5;
+    kit.roundRect(g, P, L.uses, W - 2 * P, 108, 16); g.fillStyle = C.soft; g.fill();
     uses.forEach((u, i) => {
-      const x = P + i * (uw + 14), col = lvOf(u);
-      kit.roundRect(g, x, L.uses, uw, 108, 16); g.fillStyle = C.soft; g.fill();
-      g.fillStyle = col; kit.roundRect(g, x + 18, L.uses + 18, 30, 6, 3); g.fill();
+      const x = P + i * uw, col = lvOf(u);
+      if (i) { g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(x, L.uses + 16); g.lineTo(x, L.uses + 92); g.stroke(); }
       font(500, 22); text(fit(u.querySelector(".uc-l").textContent.trim(), uw - 36), x + 18, L.uses + 58, C.mu);
       font(700, 26); text(fit(u.querySelector(".uc-v").textContent.trim(), uw - 36), x + 18, L.uses + 92, col);
     });
