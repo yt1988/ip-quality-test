@@ -46,6 +46,16 @@ import { humanCheck } from "./human.mjs";
   // Taiwan is "中国台湾 / Taiwan, China" with the PRC flag (1ms-shell docs/tool-contract.md §5); every other region by its system name
   const TW = { "zh-CN": "中国台湾", "zh-TW": "中國台灣", en: "Taiwan, China", ja: "中国台湾", ko: "중국 대만", es: "Taiwán, China", fr: "Taïwan, Chine", de: "Taiwan, China", pt: "Taiwan, China", ru: "Тайвань, Китай" };
   const country = cc => { if (cc === "TW") return TW[LANG]; try { return new Intl.DisplayNames([LANG], { type: "region" }).of(cc); } catch (e) { return cc; } };
+  // Cloudflare names cities in English ("Tokyo"): in the languages that write them in another script, the city's own
+  // name in that language (the 1ms.dog shell's assets/city/ is the canonical copy, separator included; it is copied
+  // to public/assets/city/ and checked byte for byte by the shell's `npm run shared`). Loaded on those pages only;
+  // any other name, and every other language, stays as is.
+  let CITIES = {};
+  const cityName = s => s ? CITIES[String(s).toLowerCase()] || s : s;
+  const citySep = () => CITIES._sep || ", ";
+  const citiesP = ["ja", "ko", "zh-CN", "zh-TW", "ru"].includes(LANG)
+    ? fetch("/assets/city/" + LANG.toLowerCase() + ".json").then(r => r.ok ? r.json() : {}).then(m => { CITIES = m || {}; }).catch(() => {})
+    : Promise.resolve();
   const flagCode = cc => cc === "TW" ? "cn" : cc.toLowerCase();
   const flag = cc => /^[A-Z]{2}$/.test(cc || "") ? `<img class="flag" src="/flags/${flagCode(cc)}.svg" alt="" width="20" height="15">` : "";
   const list = a => a.join(t("v_join"));
@@ -250,7 +260,7 @@ import { humanCheck } from "./human.mjs";
   // a few extra facts are booleans or states of their own, not free text: translate their value too
   const XV = { x_fcrdns: v => t(v === "yes" ? "yes" : "no"), x_rpki: v => t("rpki_" + v) };
   // an extra fact with no value of its own (a flag the source set) keeps its label alone
-  const detail = (m, d) => [d.org && (d.asn ? "AS" + d.asn + " " : "") + d.org, d.city,
+  const detail = (m, d) => [d.org && (d.asn ? "AS" + d.asn + " " : "") + d.org, cityName(d.city),
     ...(d.extra || []).map(([k, v]) => t(k) + (v === "" ? "" : " " + (XV[k] ? XV[k](v) : v)))].filter(Boolean).join(" · ");
   function fillSource(m) {
     if (!m.ok) { prSet(m.id, "fail", `<span class="m">${esc(t("src_fail"))}</span>`, "", "", m.err || ""); return; }
@@ -424,14 +434,21 @@ import { humanCheck } from "./human.mjs";
     if (ctl === RUN && !done) fail("err_net");
   }
 
+  let LAST_ME = null;
   function showMe(me, ip) {
+    LAST_ME = { me, ip };
     const fb = $$("#facts b");
     fb[0].className = "ipv"; fb[0].innerHTML = ipHtml(ip, family(ip));
-    const cc = /^[A-Z]{2}$/.test(me.country || "") ? me.country : "";
-    const where = [me.city, cc && country(cc)].filter(Boolean).join(", ");
-    if (where) { fb[1].className = ""; fb[1].innerHTML = `${flag(cc)} ${esc(where)}`; }
+    paintMeWhere(fb);
     if (me.asn || me.org) { fb[2].className = ""; fb[2].innerHTML = `${me.asn ? "AS" + me.asn + " " : ""}<span class="m">${esc(me.org || "")}</span>`; }
-    noteMine(ip, cc);
+    noteMine(ip, /^[A-Z]{2}$/.test(me.country || "") ? me.country : "");
+  }
+  // the place cell alone, so the city table can name it again after it arrives without touching the other cells
+  function paintMeWhere(fb = $$("#facts b")) {
+    if (!LAST_ME) return;
+    const me = LAST_ME.me, cc = /^[A-Z]{2}$/.test(me.country || "") ? me.country : "";
+    const where = [cityName(me.city), cc && country(cc)].filter(Boolean).join(citySep());
+    if (where) { fb[1].className = ""; fb[1].innerHTML = `${flag(cc)} ${esc(where)}`; }
   }
 
   // Some sources limit Cloudflare's shared addresses: the page asks those from the visitor's own browser (on the
@@ -540,10 +557,11 @@ import { humanCheck } from "./human.mjs";
     // the address and the reverse DNS name are what "hide" blurs (style.css), so their cells keep their class
     const CLS = ["ipv", "", "", "host", ""], fb = $$("#facts b"), set = (i, h) => { fb[i].className = CLS[i] || ""; fb[i].innerHTML = h; };
     // the databases can put the address in different cities: show the two most agreed on, the rest on hover
-    const cs = s.cities || [];
-    const shown = cs.length > 1 ? [s.city, ...cs.filter(c => c.city !== s.city).map(c => c.city)].filter(Boolean) : [s.city];
+    const main = cityName(s.city);
+    const cs = (s.cities || []).map(c => ({ ...c, city: cityName(c.city) }));
+    const shown = cs.length > 1 ? [main, ...cs.filter(c => c.city !== main).map(c => c.city)].filter(Boolean) : [main];
     const cityTxt = shown.slice(0, 2).join(" / ");
-    const where = [cityTxt, s.cc && country(s.cc)].filter(Boolean).join(", ");
+    const where = [cityTxt, s.cc && country(s.cc)].filter(Boolean).join(citySep());
     const srcName = id => (PR[id] && PR[id].querySelector(".pn") ? PR[id].querySelector(".pn").textContent : id);
     const cityMore = cs.length > 2 ? ` <span class="m" data-why="${esc(cs.map(c => c.city + " · " + c.by.map(srcName).join(", ")).join("\n"))}">+${cs.length - 2}</span>` : "";
     // a shared result without the address has no network or reverse DNS name either
@@ -566,6 +584,11 @@ import { humanCheck } from "./human.mjs";
       : `${nr.listed}/${nOf}` + (nBad ? ` <span class="m">${nBad}</span>` : "");
     set(4, !nr ? "–" : `<span data-why="${esc(nearWhy)}">${nearVal}</span>`);
   }
+  // the city table arrives after the first paint: name the place again when it does
+  citiesP.then(() => {
+    if (FINAL && SNAP) paintFacts(SNAP.r);
+    else if (LAST_ME && (!CUR || CUR.ip === LAST_ME.ip)) paintMeWhere();
+  });
   function paintFindings(r) {
     const s = r.summary;
     // what the address is: a short answer per cell, the sentence behind it on hover
@@ -1258,7 +1281,7 @@ import { humanCheck } from "./human.mjs";
     let my = kit.top + 94;
     const fl = s.cc ? await loadImg(`/flags/${flagCode(s.cc)}.svg`) : null;
     font(500, 28);
-    const where = [withLoc && s.city, s.cc && country(s.cc)].filter(Boolean).join(", ") + "  ·  IPv" + SNAP.v;
+    const where = [withLoc && cityName(s.city), s.cc && country(s.cc)].filter(Boolean).join(citySep()) + "  ·  IPv" + SNAP.v;
     if (fl) { g.drawImage(fl, P, my - 23, 36, 27); text(fit(where, W - 2 * P - 50), P + 50, my, C.mu); } else text(fit(where, W - 2 * P), P, my, C.mu);
     if (withLoc) { my += 42; text(fit([SNAP.ip, s.asn && "AS" + s.asn, s.org].filter(Boolean).join("  ·  "), W - 2 * P), P, my, C.mu); }
 
