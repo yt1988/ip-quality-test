@@ -119,7 +119,7 @@ h2 { font-size: 15px; font-weight: 700; }
 /* findings: what the address is, eight cells with a status mark and a short answer (the details on hover); then
    what it is good for, five cells with a verdict (the reason on hover). A deduction tints its cell and shows its points. */
 .fgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.fgrid.fwhat .fc[data-f="geo"], .fgrid .fc[data-f="dnsbl"] { grid-column: 1 / -1; }
+/* the findings pair up two by two in both groups; no cell spans the row, so no row is left half empty */
 /* a cell that shows its points keeps the top right corner for them, so the state word wraps instead of colliding */
 .fc.hit .fc-l { padding-right: 44px; }
 .fgroup + .fgroup { margin-top: 14px; }

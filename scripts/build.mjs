@@ -122,7 +122,9 @@ export async function build({ check = false } = {}) {
     const skel = '<span class="sk-l" style="display:inline-block;width:38px;min-height:12px"></span>';
     // the findings, drawn now and filled when every source is in: what the address is, then how others read it, each
     // cell with a status word beside its label; then five uses (a verdict each, the reason on hover)
-    const FWHAT = PROFILE.slice(0, 3), FREP = PROFILE.slice(3);
+    // four cards each, so both groups fill whole rows: the address (type, native, location, mail lists) and the
+    // reputation it carries (proxy, Tor, fraud, abuse). The two former full-width cards are what left a row half empty
+    const FWHAT = ["type", "native", "geo", "dnsbl"], FREP = ["anon", "tor", "risk", "abuse"];
     const cell = f => `<li class="fc" data-f="${f}"><span class="fc-l"><i class="st"></i><span class="fc-n">${esc(T("fl_" + f))}</span><span class="fc-s"></span></span><b class="fc-v"><span class="skl"></span></b><span class="fr-p"></span></li>`;
     const finds = `<div class="fgroup"><div class="fg-h"><span>${esc(T("fg_what"))}</span></div><ul class="fgrid fwhat">${FWHAT.map(cell).join("")}</ul></div>` +
       `<div class="fgroup"><div class="fg-h"><span>${esc(T("fg_rep"))}</span></div><ul class="fgrid">${FREP.map(cell).join("")}</ul></div>` +
