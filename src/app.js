@@ -306,6 +306,8 @@ import { humanCheck } from "./human.mjs";
     $$(".fc, .uc").forEach(c => { c.className = c.classList.contains("uc") ? "uc" : "fc"; c.style.removeProperty("--pc"); delete c.dataset.why; c.querySelector(".fc-v, .uc-v").innerHTML = '<span class="skl"></span>'; const p = c.querySelector(".fr-p"); if (p) p.textContent = ""; const st = c.querySelector(".st"); if (st) st.textContent = ""; const w = c.querySelector(".fc-s"); if (w) { w.textContent = ""; w.className = "fc-s"; } });
     for (const id in PR) { const r = PR[id]; r.hidden = false; r.className = "pr wait"; delete r.dataset.why; r.querySelector(".pa").textContent = "…"; r.querySelector(".pk").innerHTML = ""; r.querySelector(".pms").textContent = ""; }
     $("#prog").classList.remove("end"); $("#rerun").disabled = true; $("#shareBtn").hidden = true; SNAP = null; $("#ulLink").hidden = true;
+    // a line from the first frame, before the connection is known (15 KB of answers can arrive before one progress tick)
+    progState(t("checking"));
     const ex = $("#exList"); if (ex) ex.hidden = false;
     $("#fresh").hidden = true;
     // the three notes under the verdict keep their lines from the start and fill in place, so nothing below them (the
@@ -354,6 +356,10 @@ import { humanCheck } from "./human.mjs";
     $("#rerun").disabled = false;
     SNAP = null;
   }
+  // The progress line never goes blank for long: it states what the check is doing (starting, answering, done, failed),
+  // so a visitor and a watcher both see it move, and a check that fails or ends before its first answer is counted still
+  // leaves a line, not an empty slot (the weekly smoke test read that slot as "stuck" on 2026-12-07, #171).
+  function progState(s) { $("#progTxt").textContent = s; }
   function fail(key, wait = 0) {
     clearResult();
     document.body.classList.add("failed");
@@ -361,6 +367,7 @@ import { humanCheck } from "./human.mjs";
     $("#vHead").textContent = t("err_h");
     const vt = $("#vText"); vt.textContent = t(key); vt.classList.add("err");
     $("#rerun").disabled = false; $("#prog").classList.add("end");
+    progState(t("err_h"));
     if (wait > 0) retryIn(wait);
     post({ type: "error", text: t(key) });
   }
@@ -389,12 +396,18 @@ import { humanCheck } from "./human.mjs";
       if (ctl !== RUN) return;
       if (me && me.ip && canon(me.ip) && isPublic(canon(me.ip))) { ask = canon(me.ip); showMe(me, ask); }
     }
-    // a request that never answers (held by a blocker or a dead network) fails within seconds, not never; while the
-    // human check is up, the visitor is the one deciding, so the deadline waits for their answer
-    let slow = setTimeout(function slowTick() {
-      if (tsAsking) { slow = setTimeout(slowTick, 5000); return; }
-      ctl.abort();
-    }, 15000);
+    // A check that stops answering fails within seconds, not never: the deadline moves on every byte the stream
+    // delivers, so a slow but working connection (a cold data centre, a busy source) is not cut off mid-answer. While
+    // the human check is up, the visitor is the one deciding, so the deadline waits for their answer.
+    let slow = null;
+    const armSlow = () => {
+      clearTimeout(slow);
+      slow = setTimeout(function slowTick() {
+        if (tsAsking) { slow = setTimeout(slowTick, 5000); return; }
+        ctl.abort();
+      }, 20000);
+    };
+    armSlow();
     let res;
     const q = new URLSearchParams(); if (ask) q.set("ip", ask); if (fresh) q.set("fresh", "1");
     // one of the visitor's own exits is not someone else's address: name the exits so the Worker can skip the human
@@ -421,6 +434,7 @@ import { humanCheck } from "./human.mjs";
         const { value, done: end } = await reader.read();
         if (end) break;
         buf += dec.decode(value, { stream: true });
+        armSlow();          // a stream is still delivering: the deadline starts over
         let i;
         while ((i = buf.indexOf("\n")) >= 0) {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
