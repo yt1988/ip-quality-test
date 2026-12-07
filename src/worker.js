@@ -178,16 +178,21 @@ export function uaClass(ua) {
 function refererHost(h) {
   try { const u = new URL(h); return u.hostname.toLowerCase().slice(0, 96); } catch (e) { return ""; }
 }
+// Analytics Engine records a point only when it has exactly ONE index: with two or more the point is silently dropped
+// (Cloudflare's docs, "If you attempt to provide multiple indexes, your data point will not be recorded"). That is why
+// every point went missing from 2026-11-09 to 2026-12-08 while this call passed five (#171). The status is the index,
+// because it is what a query filters on most; the rest are blobs. test/ae.test.mjs pins the count.
+export function aePoint(cf, request, rec) {
+  return {
+    indexes: [String(rec.status || 200)],
+    blobs: [String(cf.country || ""), cf.asn ? "AS" + cf.asn : "", uaClass(request.headers.get("User-Agent") || ""),
+      refererHost(request.headers.get("Referer") || "")],
+    doubles: [rec.third ? 1 : 0, rec.cached ? 1 : 0],
+  };
+}
 function logCheck(env, request, rec) {
   if (!env.AE) return;
-  const cf = request.cf || {};
-  try {
-    env.AE.writeDataPoint({
-      indexes: [String(cf.country || ""), cf.asn ? "AS" + cf.asn : "", uaClass(request.headers.get("User-Agent") || ""),
-        refererHost(request.headers.get("Referer") || ""), String(rec.status || 200)],
-      doubles: [rec.third ? 1 : 0, rec.cached ? 1 : 0],
-    });
-  } catch (e) {}
+  try { env.AE.writeDataPoint(aePoint(request.cf || {}, request, rec)); } catch (e) {}
 }
 
 // The Tor Project's exit list, kept per isolate for an hour (and in Cloudflare's cache between isolates)

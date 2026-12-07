@@ -477,3 +477,9 @@ second fallback), so a silent pass never flashes a dimmed page, and a token that
 
 The deployment's own measurement is an Analytics Engine dataset, `ipqs_checks`: country, ASN, user-agent class,
 referer domain, cache hit, status and third-party or not. The user-agent string and the address are not written.
+
+From 2026-11-09 to 2026-12-08 that dataset stayed empty although every check called `writeDataPoint`: the call passed
+five indexes, and Analytics Engine records a point only when it has exactly one, dropping the rest silently. The status
+is now the single index (the field a query filters on most) and the other four are blobs; `test/ae.test.mjs` pins the
+count, because nothing at runtime reports the mistake. The same silent-drop rule is worth remembering for any other
+dataset here.

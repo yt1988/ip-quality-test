@@ -421,7 +421,14 @@ import { humanCheck } from "./human.mjs";
     catch (e) { if (ctl === RUN) fail("err_net"); return; }
     finally { clearTimeout(slow); }
     if (!res.ok) {
-      let j = {}; try { j = await res.json(); } catch (e) {}
+      let j = {}; try { j = await res.clone().json(); } catch (e) {}
+      // A refusal that isn't this API's own JSON (a network's challenge or block page, a 5xx) would otherwise show the
+      // same "no answer" for every cause, and a watcher of the page (the weekly smoke test, #171) would have nothing to
+      // read: leave one line of console with the status, the content type and the first bytes of the body.
+      if (!j.error) {
+        const body = await res.clone().text().catch(() => "");
+        console.error(`[ipqs] /api/check ${res.status} ${res.headers.get("content-type") || "no type"}: ${body.replace(/\s+/g, " ").slice(0, 120)}`);
+      }
       const key = { bad_ip: "err_bad_ip", private: "err_private", rate: "err_rate", no_token: "err_auth", bad_token: "err_auth", turnstile: "err_human" }[j.error] || "err_net";
       const wait = j.error === "rate" ? Math.max(1, Math.min(120, +res.headers.get("Retry-After") || 60)) : 0;
       if (ctl === RUN) fail(key, wait);
@@ -444,7 +451,12 @@ import { humanCheck } from "./human.mjs";
           handle(m);
         }
       }
-    } catch (e) { if (ctl !== RUN) return; }
+    } catch (e) {
+      // a stream that stops mid-answer without this API's own error line: name why, for the visitor's next try and for
+      // a watcher reading the console
+      if (ctl === RUN) console.error(`[ipqs] check stream ended early: ${String(e && e.message || e).slice(0, 120)}`);
+      if (ctl !== RUN) return;
+    }
     if (ctl === RUN && !done) fail("err_net");
   }
 
