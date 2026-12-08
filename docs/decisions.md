@@ -120,6 +120,11 @@ not claim more than the findings support:
 - a Tor exit is always F. Its deduction is 75 points (it was 40), so the score lands below 30 and the letter and the
   number still agree; a source-only Tor flag counts by the share of sources, as the other flags do.
 
+The mail verdict follows the same rule (2026-12-08, #173): one minor list (DroneBL and the like) is a warning that
+names the list, not "your mail will be rejected"; two lists, or one of the majors (SpamCop, Barracuda, PSBL), is bad.
+A visitor whose address sat on DroneBL alone still got mail through Gmail, and the old verdict contradicted both the
+number and their experience. The grade ceiling from the lists is unchanged; only the sentence about mail was too sure.
+
 A flag, a hosting vote or a risk score made by a single source counts half: one noisy source (ip-api calling a public
 DNS resolver a proxy, say) can't move the score as far as several agreeing sources. The result carries `confidence`:
 the sources that answered, the ones with risk data, and whether they disagreed (a split vote or a single-source flag

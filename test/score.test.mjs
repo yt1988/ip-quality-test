@@ -145,6 +145,22 @@ test("a mail blocklist caps the grade: one list at most B, two at most C; UCEPRO
   assert.equal(u.parts.find(p => p.k === "p_dnsbl").pts, 3);
 });
 
+test("one minor mail list is a warning, not a rejection; a major list or two lists is bad (#173)", () => {
+  const one = (id) => [{ id, name: id, listed: true }];
+  const minor = assess(home(), one("dronebl"));
+  assert.equal(minor.uses.mail.lv, "warn");
+  assert.equal(minor.uses.mail.why, "u_mail_minor");
+  assert.ok(minor.notes.some(n => n.k === "n_dnsbl_minor" && n.lv === "warn"));
+  for (const id of ["spamcop", "barracuda", "psbl"]) {
+    const major = assess(home(), one(id));
+    assert.equal(major.uses.mail.lv, "bad", id);
+    assert.equal(major.uses.mail.why, "u_mail_listed");
+    assert.ok(major.notes.some(n => n.k === "n_dnsbl" && n.lv === "bad"), id);
+  }
+  const two = assess(home(), [...one("dronebl"), { id: "gbudb", name: "GBUdb", listed: true }]);
+  assert.equal(two.uses.mail.lv, "bad");
+});
+
 test("a single-source proxy/VPN flag is a hint; a single abuse report still counts half", () => {
   const one = assess([r("ipapi", { cc: "DE", vpn: true })]);
   const two = assess([r("a", { vpn: true }), r("b", { vpn: true })]);

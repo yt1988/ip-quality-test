@@ -16,6 +16,9 @@ const worse = (a, b) => ORDER[Math.max(ORDER.indexOf(a), ORDER.indexOf(b))];
 
 // A mail blocklist's weight in the score: UCEPROTECT L1 flags whole ranges for one neighbour, so it counts half
 export const BL_W = { uceprotect: 0.5 };
+// What makes a listing decide the mail verdict on its own: the lists receivers watch most. Any single minor list is a
+// warning, not "mail will be rejected": one DroneBL entry did not stop Gmail from accepting a visitor's mail (#173).
+export const BL_MAJOR = new Set(["spamcop", "barracuda", "psbl"]);
 // A finding only one source made counts half: one source's mistake shouldn't cost the whole deduction
 const HALF = of => of > 1 ? 1 : 0.5;
 // The fields that make a source a "risk source": it said something about reputation, not just where the address is
@@ -110,6 +113,8 @@ export function assess(results, dnsbl = [], seg = null) {
   // mail blocklists: a listed address takes 6 points each, UCEPROTECT (whole ranges for one neighbour) half
   const bl = dnsbl.filter(d => d.listed === true), blChecked = dnsbl.filter(d => d.listed !== null).length;
   const blW = bl.reduce((a, d) => a + (BL_W[d.id] ?? 1), 0);
+  // two lists, or one of the majors, is enough to call mail bad; a single minor list is a warning with the list named
+  const mailBad = bl.length >= 2 || bl.some(d => BL_MAJOR.has(d.id));
   const ports = by.shodan?.ports || [], tags = by.shodan?.tags || [];
 
   // ---- the score: start at 100, take off for each finding (each part is shown on the page)
@@ -165,7 +170,7 @@ export function assess(results, dnsbl = [], seg = null) {
   if (ccs.length > 1) note("warn", "n_geo_split", { list: ccs.map(c => c.cc) });
   if (risk !== null) note(risk >= 70 ? "bad" : risk >= 35 ? "warn" : "good", risk >= 70 ? "n_risk_high" : risk >= 35 ? "n_risk_mid" : "n_risk_low", { v: risk, n: risks.length });
   if (flags.abuser.yes) note("bad", "n_abuser", { n: flags.abuser.yes });
-  if (bl.length) note("bad", "n_dnsbl", { n: bl.length, of: blChecked, list: bl.map(d => d.name) });
+  if (bl.length) note(mailBad ? "bad" : "warn", mailBad ? "n_dnsbl" : "n_dnsbl_minor", { n: bl.length, of: blChecked, list: bl.map(d => d.name) });
   else if (blChecked) note("good", "n_dnsbl_ok", { of: blChecked });
   if (listBad) note(listBad >= 3 ? "bad" : "warn", "n_lists", { v: listBad });
   if (listDrop) note("bad", "n_drop");
@@ -221,7 +226,7 @@ export function assess(results, dnsbl = [], seg = null) {
   // sending mail directly: blocklists, and home connections are refused by policy. When the type is only a guess, the
   // address's own reverse-DNS facts say why first; the home rule still answers when they are clean.
   const home = type === "residential" || type === "mobile";
-  if (bl.length) set("mail", "bad", "u_mail_listed");
+  if (bl.length) set("mail", mailBad ? "bad" : "warn", mailBad ? "u_mail_listed" : "u_mail_minor");
   else if (home && !typeInferred) set("mail", "warn", "u_mail_home");
   else if (!host) set("mail", "warn", "u_mail_rdns");
   else if (ptr.fcrdns === false) set("mail", "warn", "u_mail_fcrdns");
