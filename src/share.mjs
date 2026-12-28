@@ -17,6 +17,7 @@
 // type, flags, risk scores, which public lists named it, the routing verdicts and whether the reverse DNS matches its
 // name, never the city, network name, prefix, reverse DNS name itself or registry record.
 import { DNSBL } from "./sources.mjs";
+import { fromEntries } from "./compat.mjs";
 // 1ms.dog's shared codec, copied byte for byte from 1ms-shell (served as /assets/share/codec.js, where 1ms-shell's
 // check compares it); the page's bundle and the Worker both build from this one file
 import { pack as packText, unpack as unpackText, CodecError } from "../public/assets/share/codec.js";
@@ -47,7 +48,7 @@ export function pack({ at, v, ip, res, fails = [], skip = {}, bl = [], cf, seg, 
   if (details && ip) P.i = ip;
   if (fails.length) P.x = fails;
   if (Object.keys(skip).length) P.k = skip;
-  if (bl.length) P.b = Object.fromEntries(bl.map(b => [b.id, b.listed === true ? 1 : b.listed === false ? 0 : 2]));
+  if (bl.length) P.b = fromEntries(bl.map(b => [b.id, b.listed === true ? 1 : b.listed === false ? 0 : 2]));
   // the /24's conclusion is score evidence (src/score.mjs), so the link carries it: opening it replays the score it
   // showed. A link made before this field existed has none and scores as it did.
   if (seg && seg.kind === "hosting") P.g = { k: seg.kind, n: seg.named || 0 };

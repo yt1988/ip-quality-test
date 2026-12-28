@@ -13,6 +13,7 @@ import { endpoints, groupExits, netOf, readAnchors } from "./egress.js";
 import { pageAuth } from "./auth.mjs";
 import { humanCheck } from "./human.mjs";
 import { verdictOf, verdictText } from "./verdict.mjs";
+import { fromEntries, flatMap, allSettled } from "./compat.mjs";
 
 (function () {
   "use strict";
@@ -29,7 +30,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
   const connUrl = u => /\/conn\/?$/.test(u) ? u : u.replace(/\/+$/, "") + "/conn";
   const fpUrl = u => /\/conn\/?$/.test(u) ? u.replace(/\/conn\/?$/, "/fp") : u.replace(/\/+$/, "") + "/fp";
   // a count of one picks the key_one sentence where there is one (docs: 1ms-shell translation.md, plurals)
-  const PLURAL = new Intl.PluralRules(LANG), plural = (k, v) => { const c = v && (v.n ?? v.ok), r = c != null && k + "_" + PLURAL.select(+c); return r && L[r] != null ? r : k; };
+  const PLURAL = typeof Intl !== "undefined" && typeof Intl.PluralRules === "function" ? new Intl.PluralRules(LANG) : { select: () => "other" }, plural = (k, v) => { const c = v && (v.n ?? v.ok), r = c != null && k + "_" + PLURAL.select(+c); return r && L[r] != null ? r : k; };
   const t = (k, v) => { let s = L[plural(k, v)] ?? k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; };
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -41,7 +42,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
     if (!ip) return;
     const m = histGet(); delete m[ip]; m[ip] = { s: score, g: grade, at: Date.now() };
     // newest first, 30 addresses: enough to look back without holding a profile of everything ever checked
-    const keep = Object.fromEntries(Object.entries(m).sort((a, b) => b[1].at - a[1].at).slice(0, 30));
+    const keep = fromEntries(Object.entries(m).sort((a, b) => b[1].at - a[1].at).slice(0, 30));
     try { store.set(K.hist, JSON.stringify(keep)); } catch (e) {}
   }
   // Taiwan is "中国台湾 / Taiwan, China" with the PRC flag (1ms-shell docs/tool-contract.md §5); every other region by its system name
@@ -243,8 +244,8 @@ import { verdictOf, verdictText } from "./verdict.mjs";
   document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
 
   /* ---------- the source rows (second card), filled as answers arrive ---------- */
-  const PR = Object.fromEntries($$(".pr[data-s]").map(r => [r.dataset.s, r]));
-  const GROUP = Object.fromEntries($$(".pg").map(g => [g.dataset.g, [...g.querySelectorAll(".pr")]]));
+  const PR = fromEntries($$(".pr[data-s]").map(r => [r.dataset.s, r]));
+  const GROUP = fromEntries($$(".pg").map(g => [g.dataset.g, [...g.querySelectorAll(".pr")]]));
   // each group's count is answered rows / applicable rows: a failed row stays in the total but not in the numerator
   function groupCounts() {
     for (const g in GROUP) {
@@ -332,7 +333,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
     $$(".fc, .uc").forEach(c => { c.className = c.classList.contains("uc") ? "uc" : "fc"; c.style.removeProperty("--pc"); setWhy(c, ""); c.querySelector(".fc-v, .uc-v").innerHTML = '<span class="skl"></span>'; const p = c.querySelector(".fr-p"); if (p) p.textContent = ""; const st = c.querySelector(".st"); if (st) st.textContent = ""; const w = c.querySelector(".fc-s"); if (w) { w.textContent = ""; w.className = "fc-s"; } });
     for (const id in PR) { const r = PR[id]; r.hidden = false; r.className = "pr wait"; setWhy(r, ""); r.querySelector(".pa").textContent = "…"; r.querySelector(".pk").innerHTML = ""; }
     radarReset(!SHARED);
-    $("#prog").classList.remove("end"); $("#rerun").disabled = true; $("#shareBtn").hidden = true; SNAP = null; $("#ulLink").hidden = true;
+    $("#prog").classList.remove("end"); $("#rerun").disabled = true; $("#shareBtn").hidden = true; SNAP = null; $("#ulLink").hidden = true; $("#ckLink").hidden = true;
     // a line from the first frame, before the connection is known (15 KB of answers can arrive before one progress tick)
     progState(t("checking"));
     const ex = $("#exList"); if (ex) ex.hidden = false;
@@ -506,7 +507,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
 
   // Some sources limit Cloudflare's shared addresses: the page asks those from the visitor's own browser (on the
   // visitor's quota), and asks again from here any source the server got no answer from, when it answers CORS
-  const SRCDEF = Object.fromEntries(SOURCES.map(s => [s.id, s]));
+  const SRCDEF = fromEntries(SOURCES.map(s => [s.id, s]));
   function inBrowser(id, ip) {
     const s = SRCDEF[id], t0 = Date.now(), base = { t: "src", id, name: s.name, site: s.site(ip), browser: true };
     return s.run(ip, { env: {} }).then(d => {
@@ -587,7 +588,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
       const cur = CUR;
       // m.seg is the Worker's /24 conclusion (src/score.mjs takes it; absent when the lists service was slow or is not
       // configured, and then the score is what the sources alone say)
-      Promise.allSettled(PEND).then(() => { if (CUR !== cur) return; if (RES.length) finish({ ...m, ...assess(RES, BLR, m.seg) }); else fail("err_net"); });
+      allSettled(PEND).then(() => { if (CUR !== cur) return; if (RES.length) finish({ ...m, ...assess(RES, BLR, m.seg) }); else fail("err_net"); });
     } else if (m.t === "error") fail("err_net");
   }
 
@@ -609,7 +610,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
   // each finding cell and the deductions that belong to it
   // (a Private Relay exit is an anonymizer like a VPN, so it sits in the same cell and shares its finding)
   const PARTS_OF = { type: ["hosting", "business"], anon: ["vpn", "proxy", "relay"], tor: ["tor"], risk: ["risk"], abuse: ["abuser"], dnsbl: ["dnsbl"] };
-  const CELL_OF = Object.fromEntries(Object.entries(PARTS_OF).flatMap(([f, ps]) => ps.map(p => [p, f])));
+  const CELL_OF = fromEntries(flatMap(Object.entries(PARTS_OF), ([f, ps]) => ps.map(p => [p, f])));
   const ICON = { ok: "✓", warn: "!", bad: "✕", info: "i", none: "–" };
   // a finding says its state in a word as well as in the dot, so the colour is not the only carrier
   const FW = { ok: "fw_ok", warn: "fw_warn", bad: "fw_bad", info: "fw_info", none: "fw_none" };
@@ -915,9 +916,9 @@ import { verdictOf, verdictText } from "./verdict.mjs";
   // the browser check: an address that scores clean can still be told apart by the browser (fingerprint, time zone),
   // so its link sits under a clean verdict for the visitor's own exit
   if (who) $("#whoLink").href = who + D.paths[LANG];
-  // the checkup runs this check with the others (the visitor's whole connection): under the verdict from the start,
-  // except inside the checkup itself
-  if (CHECK && !EMBED) { const a = $("#ckLink"); a.href = CHECK + D.paths[LANG]; a.hidden = false; }
+  // the checkup runs this check with the others (the visitor's whole connection): one contextual entry at the right of
+  // the connection header, shown when this result is in and hidden inside the checkup itself
+  if (CHECK && !EMBED) $("#ckLink").href = CHECK + D.paths[LANG];
   // the IPv6 test: under the exits when the address checked is IPv6, or when no check found an IPv6 exit
   if (v6) $("#v6Link").href = v6 + D.paths[LANG];
   // the unlock check tests the visitor's own route, so its link sits under the verdict only when the address checked is one of their exits
@@ -929,7 +930,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
     const mine = SNAP && hasExit(SNAP.ip);
     $("#whoLink").hidden = !(who && mine && /^[AB]$/.test(SNAP.r.grade));
     $("#ulLink").hidden = !(unlock && mine);
-    const ck = $("#ckLink"); if (ck) ck.hidden = !(CHECK && !EMBED);
+    const ck = $("#ckLink"); if (ck) ck.hidden = !(SNAP && !SHARED && (!lastIp || hasExit(lastIp)) && CHECK && !EMBED);
     const checked = SNAP && SNAP.v === 6, none = exFinished && ![...EX.values()].some(x => x.ips.some(ip => family(ip) === 6));
     const l = $("#v6Link"); l.hidden = !(v6 && (checked || none));
     if (!l.hidden) $("#v6T").textContent = t(checked ? "v6_more" : "v6_none");
@@ -955,7 +956,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
     const all = [...EX.values()], selfCc = (exitFor(selfIp) || {}).cc;
     const weight = cc => all.filter(x => x.cc === cc).reduce((a, x) => a + x.n, 0);
     const list = all.sort((a, b) => (b.cc === selfCc) - (a.cc === selfCc) || weight(b.cc) - weight(a.cc) || String(a.cc).localeCompare(String(b.cc)) || family(a.ip) - family(b.ip) || b.n - a.n);
-    rememberExits([selfIp, ...list.flatMap(x => [x.ip, ...(x.ips || [])])]);
+    rememberExits([selfIp, ...flatMap(list, x => [x.ip, ...(x.ips || [])])]);
     $("#exList").innerHTML = list.length ? list.map(x => `<li class="xr" data-ip="${esc(x.ip)}" tabindex="0" role="button">${flag(x.cc)}<b>${esc(x.ip)}</b><span class="m">${esc(x.cc ? country(x.cc) : "")}</span></li>`).join("")
       : `<li class="xr none"><span class="m">${esc(t("none"))}</span></li>`;
     const eb = $("#exBatch"); if (eb) eb.hidden = list.length < 2;
@@ -987,7 +988,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
     const gen = ++exGen; exFinished = false;
     const answers = [];
     if (selfIp && isPublic(selfIp)) answers.push({ id: "self", group: "self", ip: selfIp, cc: selfCc });
-    await Promise.allSettled(PROBES.map(p => p.run().then(r => {
+    await allSettled(PROBES.map(p => p.run().then(r => {
       const ip = canon(r.ip || "");
       if (!ip || !isPublic(ip)) return;
       const cc = /^[A-Z]{2}$/i.test(r.cc || "") && r.cc.toUpperCase() !== "XX" ? r.cc.toUpperCase() : null;
@@ -1004,7 +1005,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
       for (const ip of ips) EX_OF.set(ip, x);
     }
     // an exit no check placed gets its country from ip.sb
-    await Promise.allSettled([...EX.values()].filter(x => !x.cc).slice(0, 6).map(x =>
+    await allSettled([...EX.values()].filter(x => !x.cc).slice(0, 6).map(x =>
       getJ("https://api.ip.sb/geoip/" + encodeURIComponent(x.ip)).then(j => { if (j.country_code) x.cc = j.country_code.toUpperCase(); })));
     if (gen !== exGen) return;
     exFinished = true; renderExits(); applyMask();
@@ -1023,7 +1024,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
     SHARED = P;
     document.documentElement.setAttribute("data-shared", "");
     // the shared banner: whose result this is, and a button that checks the visitor's own address on the language page
-    if (!EMBED) import("/assets/share/share.js?v=11").then(({ received }) =>
+    if (!EMBED) import("/assets/share/share.js?v=12").then(({ received }) =>
       received({ lang: LANG, ts: P.t * 60000, at: $(".hero"), test: () => { location.href = D.paths[LANG]; } }), () => {});
     reset(P.i || null);
     const { res, bl, seg } = unpackResults(P);
@@ -1469,7 +1470,7 @@ import { verdictOf, verdictText } from "./verdict.mjs";
   $("#shareBtn").onclick = async () => {
     if (!SNAP) return;
     const snap = SNAP;
-    const shareMod = await import("/assets/share/share.js?v=11").catch(() => null);
+    const shareMod = await import("/assets/share/share.js?v=12").catch(() => null);
     if (!shareMod) { window.msShareDown && window.msShareDown(); return; }
     const { share } = shareMod;
     // the link is packed (deflated) ahead, both ways, as the dialog asks for it without waiting

@@ -24,6 +24,7 @@ import { assess } from "./score.mjs";
 import { kindOf } from "./seg.mjs";
 import { decode, unpackResults, SHARE_PATH } from "./share.mjs";
 import * as I18N from "./langs.mjs";
+import { fromEntries } from "./compat.mjs";
 
 const CACHE_TTL = 6 * 3600;
 const CACHE_VER = "v1";
@@ -423,7 +424,7 @@ async function check(request, env, ctx, rec = {}) {
     const { success } = await env.LIMIT.limit({ key: me });
     if (!success) return seal(json({ error: "rate", limit: RATE_LIMIT, window: RATE_WINDOW }, 429, { "Retry-After": String(RATE_WINDOW), ...rateHeaders(env) }));
   }
-  const skip = Object.fromEntries(SOURCES.map(s => [s.id, skipOf(s, ip, self, env)]).filter(([, why]) => why));
+  const skip = fromEntries(SOURCES.map(s => [s.id, skipOf(s, ip, self, env)]).filter(([, why]) => why));
   const blIds = v === 4 ? DNSBL.map(b => b.id) : [];
 
   // ?format=json: the same answers and score as one JSON document, for scripts (no stream, so it waits for the slowest

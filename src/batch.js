@@ -8,6 +8,7 @@ import { readSeg, addrLines, ST, verdictOf } from "./seg.mjs";
 import { pageAuth } from "./auth.mjs";
 import { humanCheck, loadTurnstile } from "./human.mjs";
 import { endpoints } from "./egress.js";
+import { fromEntries, flatMap } from "./compat.mjs";
 
 (function () {
   "use strict";
@@ -53,7 +54,7 @@ import { endpoints } from "./egress.js";
   document.addEventListener("keydown", e => { if (e.key === "Escape") tsClose(); });
   $("#tsLater").onclick = tsClose;
   // a count of one picks the key_one sentence where there is one (as on the main page)
-  const PLURAL = new Intl.PluralRules(LANG), plural = (k, v) => { const c = v && v.n, r = c != null && k + "_" + PLURAL.select(+c); return r && L[r] != null ? r : k; };
+  const PLURAL = typeof Intl !== "undefined" && typeof Intl.PluralRules === "function" ? new Intl.PluralRules(LANG) : { select: () => "other" }, plural = (k, v) => { const c = v && v.n, r = c != null && k + "_" + PLURAL.select(+c); return r && L[r] != null ? r : k; };
   const t = (k, v) => { let s = L[plural(k, v)] ?? k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; };
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -323,7 +324,7 @@ import { endpoints } from "./egress.js";
   // view, faint, for the neighbours.
   let segs = [], cur = -1, listItems = [];
   const viewOf = g => {
-    const count = Object.fromEntries(ST.map(s => [s, 0]));
+    const count = fromEntries(ST.map(s => [s, 0]));
     g.d.cells.forEach((c, k) => { if (inRange(g, k)) count[c.st]++; });
     const listed = g.n - count.ok;
     return { count, verdict: { listed, lv: count.bad ? "bad" : listed ? "warn" : "ok" } };
@@ -452,7 +453,7 @@ import { endpoints } from "./egress.js";
   $("#segGo").onclick = () => {
     if (!pickedN()) return;
     note = "";
-    const picks = segs.flatMap(g => g.d ? [...g.picked].sort((a, b) => a - b).map(k => ({ ip: g.d.cells[k].ip })) : []);
+    const picks = flatMap(segs, g => g.d ? [...g.picked].sort((a, b) => a - b).map(k => ({ ip: g.d.cells[k].ip })) : []);
     start([...listItems, ...picks].slice(0, MAX));
   };
 
@@ -473,7 +474,7 @@ import { endpoints } from "./egress.js";
   };
   // the /24s on the card: one row each, the range (when shown) and what it is on the left, the 256 squares 64 a row
   function drawSegs(g, kit, y0, font, text, C) {
-    const { W, P } = kit, show = kit.show, SC = Object.fromEntries(ST.map(st => [st, stColor(st)]));
+    const { W, P } = kit, show = kit.show, SC = fromEntries(ST.map(st => [st, stColor(st)]));
     const VC = { ok: cssVar("--t1"), warn: cssVar("--t3"), bad: cssVar("--t5") };
     const GX = P + 380, GW = W - P - GX, GAP = 2, sq = (GW - 63 * GAP) / 64;
     font(700, 26); text(t("sg_h"), P, y0 + 26, C.fg);
@@ -534,7 +535,7 @@ import { endpoints } from "./egress.js";
   }
   $("#shareBtn").onclick = async () => {
     if (!okRows().length && !okSegs().length) return;
-    const shareMod = await import("/assets/share/share.js?v=11").catch(() => null);
+    const shareMod = await import("/assets/share/share.js?v=12").catch(() => null);
     if (!shareMod) { window.msShareDown && window.msShareDown(); return; }
     const { share } = shareMod;
     const S = okSegs().map(g => ({ base: g.base, lo: g.lo, bits: g.bits, sts: g.d.cells.map(c => c.st), kind: g.d.kind.kind, prefix: g.d.prefix && !g.d.prefix.none ? g.d.prefix : null }));
@@ -563,7 +564,7 @@ import { endpoints } from "./egress.js";
       $("#ask").hidden = true;
       segs = P.segs.map(s => {
         const b3 = s.base ? s.base.split(".").slice(0, 3).join(".") : null;
-        const count = Object.fromEntries(ST.map(x => [x, 0]));
+        const count = fromEntries(ST.map(x => [x, 0]));
         const cells = s.sts.map((st, k) => { count[st]++; return { ip: b3 ? `${b3}.${k}` : null, st }; });
         const g = { base: s.base, lo: s.lo, bits: s.bits, n: s.n, st: "ok", picked: new Set(), d: { cells, count, verdict: verdictOf(count), kind: { kind: s.kind }, prefix: s.prefix } };
         g.v = viewOf(g);
@@ -572,8 +573,8 @@ import { endpoints } from "./egress.js";
       cur = segs.length ? 0 : -1;
       segList(); if (segs.length) segOpen(0);
       if (rows.length) draw();
-      import("/assets/share/share.js?v=11").then(({ received }) =>
-        received({ lang: LANG, ts: Date.parse(P.at) || Date.now(), at: segs.length ? $("#seg") : $("#res"), test: () => { location.href = SELF; } }), () => {});
+      import("/assets/share/share.js?v=12").then(({ received }) =>
+        received({ lang: LANG, ts: Date.parse(P.at) || Date.now(), at: segs.length ? $("#seg") : $("#res"), test: () => { location.href = HOME; } }), () => {});
     }
   } else if (handed && handed.length) {
     setTimeout(() => go.click(), 0);

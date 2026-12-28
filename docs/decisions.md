@@ -572,3 +572,25 @@ Source query times (`ms`) are no longer a table column: they are single-sample f
 or, for browser-asked sources, in the visitor's browser, so they say little about an IP and are not comparable; the
 API still returns `sources[].ms` and the page shows the labelled time in each source row's tooltip.
 
+## Share v12, receiver CTA and old-kernel call-site fallbacks (2026-12-28)
+
+- **Shared share component v12.** `public/assets/share/{share.js,share.css,qr.js}` is a verbatim copy of the shell's
+  `assets/share/` (md5 checked) and every import uses `?v=12`; the enhanced received-result banner text and phone
+  layout come from the component itself. The main-page shared result inserts the banner before `.hero`, above the
+  score summary. The batch shared result inserts it before `#seg`/`#res` and its "test mine" button now goes to the
+  main page `HOME`, which auto-starts the visitor's own check (it used to go to the batch form, where nothing
+  started). No second primary CTA was added.
+- **Check entry.** `#ckLink` is the single check-context entry in the connection section header; it is now shown only
+  when a result is in for the visitor's own check and hidden in shared, embedded and third-party views, so it does not
+  compete with Share or Check again.
+- **Old-kernel fallbacks.** `src/compat.mjs` provides call-site `fromEntries`, `flatMap` and `allSettled` helpers:
+  they use the native API when present and equivalent loops/promise handling when it is missing (not a global
+  polyfill). All browser-side `Object.fromEntries`, `Array.prototype.flatMap` and `Promise.allSettled` calls now use
+  them (including `src/score.mjs`, `src/seg.mjs`, `src/share.mjs`, `src/report.mjs`, `src/sources.mjs`, `app.js`,
+  `batch.js`); `src/auth.mjs` and `src/human.mjs` pick `globalThis` or `window` at module load, `auth.mjs` no longer
+  needs `Promise.prototype.finally`, and `Intl.PluralRules` has a local `"other"` fallback. `test/compat.test.mjs`
+  deletes those APIs and verifies the helpers and the scoring/packing/segment modules still produce real results; a
+  headless-browser check with the APIs deleted verifies the live page renders a score and rows (not just no errors).
+  The preserved decisions are unchanged: batch `MAX = 20`, no two-IP comparison, no proxy client, no paid key
+  sources and no MCP.
+

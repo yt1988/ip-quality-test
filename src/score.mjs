@@ -1,5 +1,6 @@
 // Turns what the sources said (src/sources.mjs) into one score, a verdict per use, and notes worth reading.
 // Pure: the Worker runs it, the tests import it. Text is left to the page: notes carry a key and parameters.
+import { fromEntries } from "./compat.mjs";
 
 // Where OpenAI and Anthropic don't offer their services (both companies' published lists agree on these)
 export const AI_BLOCKED = ["CN", "HK", "MO", "RU", "BY", "IR", "KP", "SY", "CU"];
@@ -30,7 +31,7 @@ const top = m => [...m.entries()].sort((a, b) => b[1] - a[1])[0];
 // results: [{ id, data }] for the sources that answered; dnsbl: [{ id, name, listed: true|false|null }];
 // seg: the /24's own conclusion ({ kind, named, of }, src/seg.mjs kindOf) when the lists service answered, else null
 export function assess(results, dnsbl = [], seg = null) {
-  const by = Object.fromEntries(results.map(r => [r.id, r.data]));
+  const by = fromEntries(results.map(r => [r.id, r.data]));
   const geo = results.filter(r => r.data.cc);
   // Our own daily lists read for this address, RIPE's routing data, and the PTR reading
   const L = (by.lists && by.lists.lists) || {};

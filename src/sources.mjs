@@ -17,6 +17,7 @@
 // site: the source's own page for the address, so a visitor can check the answer at the source
 
 import { family, v6words, canon } from "./ip.mjs";
+import { flatMap } from "./compat.mjs";
 
 const UA = "ipqs (+https://github.com/yt1988/ip-quality-test)";
 
@@ -257,7 +258,7 @@ export const SOURCES = [
       const opt = { headers: { Accept: "application/rdap+json, application/json" }, ms: 5000 };
       const j = await getJSON(`https://rdap.arin.net/registry/ip/${ip}`, opt).catch(() => getJSON(`https://rdap.org/ip/${ip}`, opt));
       const rir = ((j.port43 || "").match(/whois\.(\w+)\./) || [])[1] ||
-        ((j.notices || []).flatMap(n => n.description || []).join(" ").match(/\b(APNIC|RIPE|ARIN|LACNIC|AFRINIC)\b/i) || [])[1];
+        (flatMap(j.notices || [], n => n.description || []).join(" ").match(/\b(APNIC|RIPE|ARIN|LACNIC|AFRINIC)\b/i) || [])[1];
       const reg = (j.events || []).find(e => e.eventAction === "registration");
       const range = j.startAddress && j.endAddress ? j.startAddress + " – " + j.endAddress : undefined;
       const extra = [];

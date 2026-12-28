@@ -5,16 +5,18 @@
 // A token lives five minutes and the Worker verifies one once and accepts it for that long, so one token covers
 // several checks (the batch page's up to 20). A 403 with error "turnstile" means it is gone: take a new one and retry
 // that request once. A deployment without Turnstile answers /api/turnstile with 404 and never asks for a token.
+import { root } from "./compat.mjs";
+
 const SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 let scriptP = null;
 
 // The widget script, once per page: a failed load is forgotten, so a retry can try again.
-export function loadTurnstile(doc = globalThis.document) {
+export function loadTurnstile(doc = root.document) {
   return scriptP ||= new Promise((ok, no) => {
-    if (globalThis.turnstile) return ok(globalThis.turnstile);
+    if (root.turnstile) return ok(root.turnstile);
     const s = doc.createElement("script");
     s.src = SRC;
-    s.onload = () => globalThis.turnstile ? ok(globalThis.turnstile) : no();
+    s.onload = () => root.turnstile ? ok(root.turnstile) : no();
     s.onerror = () => { scriptP = null; no(); };
     doc.head.appendChild(s);
   });
@@ -24,7 +26,7 @@ export function loadTurnstile(doc = globalThis.document) {
 // `mount` names the element the widget is rendered into (the modal's #tsW); left out, it renders off-screen, where it
 // can pass silently but a challenge that needs a tick is never shown — the caller asks for that one in the modal.
 // `onInteractive` runs when Cloudflare is about to show a challenge, so the caller can reveal the modal only then.
-export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = globalThis.document, action = "ipqs", mount, onInteractive }) {
+export function humanCheck({ sitekey, loadScript = loadTurnstile, doc = root.document, action = "ipqs", mount, onInteractive }) {
   let ready = null, id = null, pending = null, queue = Promise.resolve();
   const ensure = () => ready ||= loadScript(doc).then(ts => {
     const box = (mount && mount()) || (() => { const b = doc.createElement("div"); b.className = "tsbox"; doc.body.appendChild(b); return b; })();

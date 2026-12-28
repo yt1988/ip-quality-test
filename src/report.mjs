@@ -6,6 +6,7 @@
 // the JSON (over it the dialog sends the line alone), 8 short readings of 60 characters.
 import { pack } from "./share.mjs";
 import { family, isPublic, v6words } from "./ip.mjs";
+import { fromEntries } from "./compat.mjs";
 
 export const MAX_SUMMARY = 300, MAX_DATA = 6000, MAX_PICKS = 8, MAX_PICK = 60;
 
@@ -62,7 +63,7 @@ export function reportOf({ snap, lang, t, country }) {
     ip: maskIp(snap.ip) || null, fam: snap.v,
     score: r.score, grade: r.grade,
     parts: (r.parts || []).map(p => ({ k: p.k, pts: p.pts, p: p.p || {} })),
-    uses: Object.fromEntries(Object.entries(r.uses || {}).map(([u, x]) => [u, { lv: x.lv, why: x.why }])),
+    uses: fromEntries(Object.entries(r.uses || {}).map(([u, x]) => [u, { lv: x.lv, why: x.why }])),
     src: pack({ ...snap, details: false }),
   };
   if (snap.cf) data.cf = snap.cf;

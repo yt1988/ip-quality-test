@@ -1,6 +1,7 @@
 // The /24 portrait, read: what the 1ms.dog server (server/, GET /v1/seg) found for the /24 an IPv4 address is in.
 // Every address gets one status, the worst the lists give it (the squares of the map), and the /24 a kind by what its
 // reverse names say (the summary). Pure, shared by the page and the tests; the page words it.
+import { fromEntries } from "./compat.mjs";
 
 // the server's per-address list flags
 export const F = { proxy: 1, bad: 2, tor: 4, vpn: 8, dc: 16, drop: 32 };
@@ -57,7 +58,7 @@ export function readSeg(j, type, ip, typeInferred) {
     ? [typeInferred ? "sg_kw_vs_guess" : "sg_kw_vs", { type }] : null;
 
   const names = j.names || [], kinds = j.kinds || "", flags = j.flags || [], score = j.score || [];
-  const count = Object.fromEntries(ST.map(s => [s, 0]));
+  const count = fromEntries(ST.map(s => [s, 0]));
   const cells = [];
   for (let i = 0; i < 256; i++) {
     const a = `${base}.${i}`, f = flags[i] || 0, name = names[i] || "";
